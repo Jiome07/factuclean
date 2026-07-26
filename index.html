@@ -1,0 +1,2352 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MonClean · Facturación</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600;9..144,700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+:root{
+  --ink:#16241f;
+  --paper:#f7f4ec;
+  --paper-2:#efe9db;
+  --teal:#0e6b64;
+  --teal-deep:#0a4a45;
+  --teal-pale:#e2efec;
+  --sage:#9db8a9;
+  --coral:#cf5f42;
+  --coral-pale:#f7e2da;
+  --line:#d8d0bd;
+  --gold:#b98a2c;
+  --ok:#2f8f5b;
+  --ok-pale:#e1f2e7;
+  --shadow: 0 10px 30px -12px rgba(10,40,36,.25);
+  --shadow-lg: 0 24px 48px -18px rgba(10,40,36,.32);
+  --radius: 14px;
+}
+*{box-sizing:border-box;}
+html,body{margin:0;padding:0;}
+body{
+  background:var(--paper);
+  color:var(--ink);
+  font-family:'Inter',sans-serif;
+  -webkit-font-smoothing:antialiased;
+}
+.mono{font-family:'JetBrains Mono',monospace;}
+.display{font-family:'Fraunces',serif;}
+button{font-family:inherit;cursor:pointer;}
+input,select,textarea{font-family:inherit;}
+
+#app{display:flex;min-height:100vh;}
+
+/* ---------- Sidebar ---------- */
+.sidebar{
+  width:230px;flex-shrink:0;
+  background:var(--teal-deep);
+  color:#eef4f2;
+  display:flex;flex-direction:column;
+  padding:26px 18px;
+  position:sticky;top:0;height:100vh;
+}
+.brand{display:flex;align-items:center;gap:10px;margin-bottom:34px;padding:0 6px;}
+.brand-mark{
+  width:34px;height:34px;border-radius:50%;
+  background:radial-gradient(circle at 35% 30%, #bfe3dc, var(--sage) 60%, var(--teal) 100%);
+  flex-shrink:0;
+  box-shadow: inset 0 0 0 2px rgba(255,255,255,.35);
+}
+.brand-text{line-height:1.05;}
+.brand-text .t1{font-family:'Fraunces',serif;font-size:19px;font-weight:600;letter-spacing:.2px;}
+.brand-text .t2{font-size:10.5px;letter-spacing:2.5px;text-transform:uppercase;color:#a9d0c7;}
+
+nav{display:flex;flex-direction:column;gap:3px;}
+.navbtn{
+  display:flex;align-items:center;gap:12px;
+  padding:10px 12px;border-radius:10px;border:none;background:none;
+  color:#cfe4df;font-size:14.5px;font-weight:500;text-align:left;
+  transition:background .15s, color .15s;
+}
+.navbtn svg{width:17px;height:17px;flex-shrink:0;opacity:.85;}
+.navbtn:hover{background:rgba(255,255,255,.06);color:#fff;}
+.navbtn.active{background:#f7f4ec;color:var(--teal-deep);font-weight:600;box-shadow:0 6px 16px -6px rgba(0,0,0,.35);}
+.navbtn.active svg{opacity:1;}
+
+.sidebar-foot{margin-top:auto;padding:14px 10px 4px;border-top:1px solid rgba(255,255,255,.12);}
+.sidebar-foot .who{font-size:12.5px;color:#a9d0c7;line-height:1.5;}
+.sidebar-foot .who b{color:#eef4f2;display:block;font-family:'Fraunces',serif;font-size:14px;font-weight:600;}
+
+/* ---------- Main ---------- */
+main{flex:1;min-width:0;padding:34px 40px 60px;}
+.view{display:none;}
+.view.active{display:block;animation:fade .25s ease;}
+@keyframes fade{from{opacity:0;transform:translateY(4px);}to{opacity:1;transform:none;}}
+
+.topbar{display:flex;justify-content:space-between;align-items:center;margin-bottom:22px;gap:12px;flex-wrap:wrap;}
+.topbar .datehint{font-size:12.5px;color:#7c8a83;}
+.sync-pill{
+  display:inline-flex;align-items:center;gap:7px;padding:6px 13px;border-radius:999px;
+  font-size:11.5px;font-weight:600;letter-spacing:.3px;border:1px solid var(--line);background:#fff;color:#5b6b64;
+}
+.sync-pill .dot{width:7px;height:7px;border-radius:50%;background:var(--sage);}
+.sync-pill.cloud{color:var(--teal-deep);border-color:var(--teal);background:var(--teal-pale);}
+.sync-pill.cloud .dot{background:var(--teal);box-shadow:0 0 0 3px rgba(14,107,100,.18);}
+.sync-pill.local{color:var(--gold);border-color:#e3d3a6;background:#fbf3df;}
+.sync-pill.local .dot{background:var(--gold);}
+.sync-pill.claude{color:var(--teal-deep);border-color:var(--sage);background:var(--teal-pale);}
+.sync-pill.error{color:var(--coral);border-color:#eac3b7;background:var(--coral-pale);}
+
+.avatar{
+  width:34px;height:34px;border-radius:10px;display:flex;align-items:center;justify-content:center;
+  font-family:'Fraunces',serif;font-weight:600;font-size:13px;color:#fff;flex-shrink:0;
+}
+.cliente-cell{display:flex;align-items:center;gap:11px;}
+
+.rank-row{display:flex;align-items:center;gap:12px;padding:9px 2px;border-bottom:1px solid var(--line);}
+.rank-row:last-child{border-bottom:none;}
+.rank-row .rk-num{width:18px;font-family:'JetBrains Mono',monospace;font-size:11.5px;color:var(--sage);flex-shrink:0;}
+.rank-row .rk-name{flex:1;min-width:0;font-size:13px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.rank-row .rk-bar-wrap{flex-basis:100px;flex-shrink:0;height:6px;background:var(--paper-2);border-radius:3px;overflow:hidden;}
+.rank-row .rk-bar{height:100%;background:linear-gradient(90deg,var(--sage),var(--teal));border-radius:3px;}
+.rank-row .rk-amount{font-family:'JetBrains Mono',monospace;font-weight:700;font-size:12.8px;min-width:72px;text-align:right;flex-shrink:0;}
+
+.db-card .form-grid{margin-bottom:6px;}
+.db-status-row{display:flex;align-items:center;gap:10px;margin-bottom:16px;flex-wrap:wrap;}
+.code-box{
+  background:var(--ink);color:#dff1ec;border-radius:10px;padding:14px 16px;font-size:12px;
+  position:relative;overflow-x:auto;line-height:1.6;
+}
+.code-box .copy-btn{
+  position:absolute;top:8px;right:8px;background:rgba(255,255,255,.12);border:none;color:#dff1ec;
+  border-radius:6px;padding:4px 9px;font-size:10.5px;
+}
+.code-box .copy-btn:hover{background:rgba(255,255,255,.22);}
+.steps{margin:0;padding-left:18px;font-size:13px;color:#40514a;line-height:1.9;}
+.steps li b{color:var(--teal-deep);}
+.provider-tabs{display:flex;gap:6px;margin-bottom:16px;}
+
+.page-head{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;margin-bottom:26px;flex-wrap:wrap;}
+.page-head h1{font-family:'Fraunces',serif;font-size:30px;font-weight:600;margin:0 0 4px;color:var(--teal-deep);}
+.page-head p{margin:0;color:#5b6b64;font-size:14px;}
+.eyebrow{font-size:11px;letter-spacing:2px;text-transform:uppercase;color:var(--coral);font-weight:600;margin-bottom:6px;display:block;}
+
+.btn{
+  display:inline-flex;align-items:center;gap:8px;
+  padding:10px 18px;border-radius:999px;border:1.5px solid var(--teal-deep);
+  background:var(--teal-deep);color:#fff;font-size:13.5px;font-weight:600;
+  transition:transform .12s, box-shadow .12s;
+}
+.btn:hover{transform:translateY(-1px);box-shadow:var(--shadow);}
+.btn.secondary{background:transparent;color:var(--teal-deep);}
+.btn.ghost{background:transparent;color:var(--ink);border-color:var(--line);}
+.btn.danger{background:transparent;color:var(--coral);border-color:var(--coral);}
+.btn.small{padding:6px 13px;font-size:12.5px;}
+.btn svg{width:14px;height:14px;}
+
+/* ---------- Cards / stats ---------- */
+.stat-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:16px;margin-bottom:30px;}
+.stat-card{
+  background:#fff;border:1px solid var(--line);border-radius:var(--radius);
+  padding:20px 20px 18px;position:relative;overflow:hidden;
+  transition:box-shadow .2s ease, transform .2s ease;
+}
+.stat-card:hover{box-shadow:var(--shadow);transform:translateY(-2px);}
+.stat-card::before{
+  content:"";position:absolute;left:0;top:0;bottom:0;width:5px;background:var(--teal);
+}
+.stat-card.alt::before{background:var(--coral);}
+.stat-card .label{font-size:11.5px;letter-spacing:1.4px;text-transform:uppercase;color:#7c8a83;margin-bottom:10px;}
+.stat-card .value{font-family:'Fraunces',serif;font-size:30px;font-weight:600;color:var(--teal-deep);}
+.stat-card .value small{font-size:15px;font-weight:500;color:#7c8a83;}
+
+.card{background:#fff;border:1px solid var(--line);border-radius:var(--radius);padding:22px;}
+.card + .card{margin-top:20px;}
+.card h3{font-family:'Fraunces',serif;font-size:18px;margin:0 0 14px;color:var(--teal-deep);}
+
+.two-col{display:grid;grid-template-columns:1.3fr 1fr;gap:20px;align-items:start;}
+@media(max-width:980px){.two-col{grid-template-columns:1fr;}}
+
+/* monthly bars */
+.bars{display:flex;align-items:flex-end;gap:10px;height:140px;padding-top:10px;}
+.bar-col{flex:1;display:flex;flex-direction:column;align-items:center;gap:6px;justify-content:flex-end;height:100%;}
+.bar-col .bar{width:100%;max-width:34px;background:linear-gradient(180deg,var(--sage),var(--teal));border-radius:6px 6px 3px 3px;transition:height .4s ease;}
+.bar-col .lbl{font-size:10.5px;color:#7c8a83;text-transform:uppercase;letter-spacing:.5px;}
+
+/* recent list -> "laundry tag" signature */
+.tag-row{
+  display:flex;align-items:center;gap:14px;
+  padding:12px 14px;border:1px dashed var(--line);border-radius:10px;
+  margin-bottom:9px;position:relative;background:var(--paper);
+}
+.tag-row:last-child{margin-bottom:0;}
+.tag-hole{width:11px;height:11px;border-radius:50%;background:var(--paper);border:1.5px solid var(--sage);flex-shrink:0;}
+.tag-row .who{flex:1;min-width:0;}
+.tag-row .who .name{font-weight:600;font-size:13.5px;}
+.tag-row .who .meta{font-size:11.5px;color:#7c8a83;}
+.tag-row .amount{font-family:'JetBrains Mono',monospace;font-weight:700;font-size:14.5px;}
+.badge{font-size:10.5px;font-weight:700;letter-spacing:.5px;text-transform:uppercase;padding:3px 9px;border-radius:999px;}
+.badge.pagada{background:var(--teal-pale);color:var(--teal-deep);}
+.badge.pendiente{background:var(--coral-pale);color:var(--coral);}
+
+/* ---------- Tables ---------- */
+tr.balance-subtotal td{background:var(--paper-2);font-weight:700;color:var(--teal-deep);border-top:1.5px solid var(--sage);border-bottom:1.5px solid var(--sage);}
+tr.balance-total td{background:var(--teal-deep);color:#fff;font-weight:700;font-size:14.5px;}
+tr.balance-total td:first-child{border-radius:8px 0 0 8px;}
+tr.balance-total td:last-child{border-radius:0 8px 8px 0;}
+
+table{width:100%;border-collapse:collapse;}
+th{
+  text-align:left;font-size:11px;letter-spacing:1px;text-transform:uppercase;
+  color:#7c8a83;padding:0 14px 10px;border-bottom:1.5px solid var(--line);font-weight:600;
+}
+td{padding:13px 14px;border-bottom:1px solid var(--line);font-size:13.8px;vertical-align:middle;}
+tr:last-child td{border-bottom:none;}
+tbody tr:nth-child(even){background:rgba(158,184,169,.06);}
+tbody tr:hover{background:var(--teal-pale);}
+.row-actions{display:flex;gap:6px;justify-content:flex-end;}
+.icon-btn{
+  width:30px;height:30px;border-radius:8px;border:1px solid var(--line);background:#fff;
+  display:flex;align-items:center;justify-content:center;color:var(--ink);
+}
+.icon-btn:hover{background:var(--teal-pale);border-color:var(--teal);color:var(--teal-deep);}
+.icon-btn svg{width:14px;height:14px;}
+.empty{text-align:center;padding:50px 20px;color:#7c8a83;}
+.empty .display{font-size:19px;color:var(--teal-deep);margin-bottom:6px;}
+
+.toolbar{display:flex;gap:10px;margin-bottom:18px;flex-wrap:wrap;align-items:center;justify-content:space-between;}
+.search{
+  border:1px solid var(--line);border-radius:999px;padding:9px 16px;font-size:13.5px;
+  background:#fff;min-width:220px;
+}
+.search:focus{outline:2px solid var(--sage);outline-offset:1px;}
+.filters{display:flex;gap:6px;}
+.chip{
+  border:1px solid var(--line);background:#fff;border-radius:999px;padding:7px 14px;font-size:12.5px;font-weight:500;color:#5b6b64;
+}
+.chip.active{background:var(--teal-deep);border-color:var(--teal-deep);color:#fff;}
+
+/* ---------- Modal ---------- */
+.overlay{
+  display:none;position:fixed;inset:0;background:rgba(14,30,26,.45);z-index:50;
+  align-items:flex-start;justify-content:center;padding:40px 16px;overflow:auto;
+}
+.overlay.active{display:flex;}
+.modal{
+  background:#fff;border-radius:18px;max-width:640px;width:100%;padding:28px 30px 30px;
+  box-shadow:0 30px 60px -20px rgba(0,0,0,.35);
+}
+.modal.wide{max-width:820px;}
+.modal-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:20px;}
+.modal-head h2{font-family:'Fraunces',serif;font-size:21px;margin:0;color:var(--teal-deep);}
+.modal-close{background:none;border:none;font-size:20px;color:#7c8a83;line-height:1;padding:4px;}
+.form-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px;}
+.form-grid.full{grid-template-columns:1fr;}
+.field{display:flex;flex-direction:column;gap:5px;}
+.field.span2{grid-column:1/-1;}
+.field label{font-size:11.5px;letter-spacing:.6px;text-transform:uppercase;color:#7c8a83;font-weight:600;}
+.field input,.field select,.field textarea{
+  border:1px solid var(--line);border-radius:9px;padding:9px 12px;font-size:14px;background:var(--paper);color:var(--ink);
+}
+.field input:focus,.field select:focus,.field textarea:focus{outline:none;border-color:var(--teal);background:#fff;}
+.modal-actions{display:flex;justify-content:flex-end;gap:10px;margin-top:22px;}
+
+/* invoice line editor */
+.lineas-head,.linea-row{display:grid;grid-template-columns:1.3fr 1fr 1fr 100px 34px;gap:8px;align-items:center;}
+.lineas-head div{font-size:10.5px;letter-spacing:.8px;text-transform:uppercase;color:#7c8a83;font-weight:600;padding:0 2px;}
+.linea-row{margin-bottom:8px;}
+.linea-row input,.linea-row select{width:100%;}
+.remove-linea{background:none;border:none;color:var(--coral);font-size:18px;line-height:1;}
+.totales-box{margin-top:14px;padding-top:14px;border-top:1.5px solid var(--line);display:flex;flex-direction:column;gap:6px;align-items:flex-end;}
+.totales-box .trow{display:flex;gap:24px;font-size:13.5px;}
+.totales-box .trow span:first-child{color:#7c8a83;min-width:90px;text-align:left;}
+.totales-box .trow.total{font-weight:700;color:var(--teal-deep);font-size:17px;font-family:'Fraunces',serif;}
+
+.toast{
+  position:fixed;bottom:24px;right:24px;background:var(--teal-deep);color:#fff;
+  padding:12px 20px;border-radius:10px;font-size:13.5px;box-shadow:var(--shadow);
+  transform:translateY(20px);opacity:0;transition:all .25s ease;z-index:80;
+}
+.toast.show{transform:none;opacity:1;}
+
+.settings-form .card{margin-bottom:0;}
+.hint{font-size:12px;color:#7c8a83;margin-top:2px;}
+
+/* mobile */
+.menu-toggle{display:none;}
+@media(max-width:820px){
+  #app{flex-direction:column;}
+  .sidebar{width:100%;height:auto;position:relative;flex-direction:row;align-items:center;padding:14px 16px;}
+  .brand{margin:0;flex:1;}
+  nav{position:fixed;top:64px;left:0;right:0;background:var(--teal-deep);flex-direction:column;padding:10px 14px 16px;display:none;z-index:40;}
+  nav.open{display:flex;}
+  .sidebar-foot{display:none;}
+  .menu-toggle{display:flex;background:none;border:1px solid rgba(255,255,255,.3);color:#fff;border-radius:8px;padding:8px 10px;}
+  main{padding:24px 16px 50px;}
+  .form-grid{grid-template-columns:1fr;}
+  .lineas-head{display:none;}
+  .linea-row{grid-template-columns:1fr;background:var(--paper);padding:10px;border-radius:10px;margin-bottom:10px;}
+}
+</style>
+</head>
+<body>
+<div id="app">
+
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="brand-mark"></div>
+      <div class="brand-text">
+        <div class="t1">MonClean</div>
+        <div class="t2">Facturación</div>
+      </div>
+      <button class="menu-toggle" onclick="document.querySelector('nav').classList.toggle('open')">☰</button>
+    </div>
+    <nav>
+      <button class="navbtn active" data-view="dashboard">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>
+        Dashboard
+      </button>
+      <button class="navbtn" data-view="clientes">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.5 2.7-6 6-6s6 2.5 6 6"/><circle cx="17.5" cy="9" r="2.4"/><path d="M15 20c.2-2.6 2-4.5 4.3-4.9"/></svg>
+        Clientes
+      </button>
+      <button class="navbtn" data-view="facturas">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 3h9l4 4v14a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z"/><path d="M9 9h6M9 13h6M9 17h3"/></svg>
+        Facturas
+      </button>
+      <button class="navbtn" data-view="registro">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 3h6a1 1 0 0 1 1 1v1H8V4a1 1 0 0 1 1-1z"/><path d="M6 6h12v14a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V6z"/><path d="M9 12l2 2 4-4"/></svg>
+        Registro
+      </button>
+      <button class="navbtn" data-view="estadisticas">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20V10M11 20V4M18 20v-7"/></svg>
+        Estadísticas
+      </button>
+      <button class="navbtn" data-view="balance">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M8 4v16M14 14h4M14 17h4"/></svg>
+        Balance
+      </button>
+      <button class="navbtn" data-view="secciones">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9.5 12 4l9 5.5V19a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1V9.5z"/></svg>
+        Viviendas
+      </button>
+      <button class="navbtn" data-view="ajustes">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.6V21a2 2 0 1 1-4 0v-.2a1.7 1.7 0 0 0-1.1-1.6 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.6-1H3a2 2 0 1 1 0-4h.2a1.7 1.7 0 0 0 1.6-1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3H9a1.7 1.7 0 0 0 1-1.6V3a2 2 0 1 1 4 0v.2a1.7 1.7 0 0 0 1 1.6 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9V9a1.7 1.7 0 0 0 1.6 1H21a2 2 0 1 1 0 4h-.2a1.7 1.7 0 0 0-1.6 1z"/></svg>
+        Ajustes
+      </button>
+    </nav>
+    <div class="sidebar-foot">
+      <div class="who"><b id="foot-name">Monica de la Rosa</b>Panel de facturación</div>
+    </div>
+  </aside>
+
+  <main>
+
+    <div class="topbar">
+      <span class="datehint" id="topbar-date"></span>
+      <span class="sync-pill" id="sync-pill"><span class="dot"></span><span id="sync-label">Comprobando…</span></span>
+    </div>
+
+    <!-- DASHBOARD -->
+    <section class="view active" id="view-dashboard">
+      <div class="page-head">
+        <div><span class="eyebrow">Resumen</span><h1>Buenas, Mónica</h1><p>Así va el negocio este mes.</p></div>
+        <div style="display:flex;gap:10px;">
+          <button class="btn secondary" onclick="goToView('registro')">+ Registrar servicio</button>
+          <button class="btn" onclick="openFacturaModal()">+ Nueva factura</button>
+        </div>
+      </div>
+
+      <div class="stat-grid">
+        <div class="stat-card"><div class="label">Facturado (mes actual)</div><div class="value" id="st-mes">—</div></div>
+        <div class="stat-card alt"><div class="label">Pendiente de cobro</div><div class="value" id="st-pendiente">—</div></div>
+        <div class="stat-card"><div class="label">Clientes</div><div class="value" id="st-clientes">—</div></div>
+        <div class="stat-card"><div class="label">Viviendas activas</div><div class="value" id="st-viviendas">—</div></div>
+      </div>
+
+      <div class="two-col">
+        <div class="card">
+          <h3>Facturación · últimos 6 meses</h3>
+          <div class="bars" id="bars"></div>
+        </div>
+        <div class="card">
+          <h3>Últimas facturas</h3>
+          <div id="recent-list"></div>
+        </div>
+      </div>
+
+      <div class="card" style="margin-top:20px;">
+        <h3>Cobros pendientes</h3>
+        <div id="cobros-pendientes"></div>
+      </div>
+    </section>
+
+    <!-- CLIENTES -->
+    <section class="view" id="view-clientes">
+      <div class="page-head">
+        <div><span class="eyebrow">Cartera</span><h1>Clientes</h1><p>Empresas y propietarios a los que facturas.</p></div>
+        <button class="btn" onclick="openClienteModal()">+ Nuevo cliente</button>
+      </div>
+      <div class="toolbar">
+        <input class="search" placeholder="Buscar cliente…" id="buscar-cliente" oninput="renderClientes()">
+      </div>
+      <div class="card" style="padding:0;overflow:hidden;">
+        <table><thead><tr><th>Cliente</th><th>NIF/CIF</th><th>Email</th><th>Viviendas</th><th></th></tr></thead>
+        <tbody id="tbl-clientes"></tbody></table>
+      </div>
+    </section>
+
+    <!-- FACTURAS -->
+    <section class="view" id="view-facturas">
+      <div class="page-head">
+        <div><span class="eyebrow">Cobros</span><h1>Facturas</h1><p>Genera, edita y descarga tus facturas en PDF.</p></div>
+        <div style="display:flex;gap:10px;">
+          <button class="btn ghost" onclick="exportarCSV()">⬇ Exportar CSV</button>
+          <button class="btn secondary" onclick="abrirImportar()">⬆ Importar CSV / PDF</button>
+          <button class="btn" onclick="openFacturaModal()">+ Nueva factura</button>
+        </div>
+      </div>
+      <div class="toolbar">
+        <input class="search" placeholder="Buscar por número o cliente…" id="buscar-factura" oninput="renderFacturas()">
+        <div class="filters" id="filtro-estado">
+          <button class="chip active" data-f="todas">Todas</button>
+          <button class="chip" data-f="pendiente">Pendientes</button>
+          <button class="chip" data-f="pagada">Pagadas</button>
+        </div>
+      </div>
+      <div class="card" style="padding:0;overflow:hidden;">
+        <table><thead><tr><th>Nº</th><th>Cliente</th><th>Fecha</th><th>Total</th><th>Estado</th><th></th></tr></thead>
+        <tbody id="tbl-facturas"></tbody></table>
+      </div>
+    </section>
+
+    <!-- REGISTRO DE SERVICIOS -->
+    <section class="view" id="view-registro">
+      <div class="page-head">
+        <div><span class="eyebrow">Día a día</span><h1>Registro de servicios</h1><p>Anota cada limpieza según la haces. A fin de mes, genera la factura con un clic.</p></div>
+      </div>
+
+      <div class="card">
+        <h3>Añadir servicio de hoy</h3>
+        <div class="form-grid">
+          <div class="field span2"><label>Vivienda</label><select id="reg-vivienda" onchange="regViviendaChange()"></select></div>
+          <div class="field"><label>Fecha del servicio</label><input id="reg-fecha" type="date"></div>
+          <div class="field"><label>Importe €</label><input id="reg-importe" type="number" step="0.01"></div>
+          <div class="field span2"><label>Concepto</label><input id="reg-concepto" value="limpieza/lavandería"></div>
+        </div>
+        <div class="modal-actions" style="margin-top:16px;">
+          <button class="btn" onclick="guardarServicioPendiente()">+ Guardar servicio</button>
+        </div>
+      </div>
+
+      <div class="card" style="margin-top:20px;">
+        <h3>Servicios sin facturar</h3>
+        <div id="pendientes-por-cliente"></div>
+      </div>
+    </section>
+
+    <!-- ESTADISTICAS -->
+    <section class="view" id="view-estadisticas">
+      <div class="page-head">
+        <div><span class="eyebrow">Análisis</span><h1>Estadísticas</h1><p>La facturación del año completo, mes a mes.</p></div>
+        <div class="filters">
+          <button class="chip" id="año-prev" onclick="cambiarAño(-1)">←</button>
+          <span class="chip active" id="año-actual-lbl" style="cursor:default;"></span>
+          <button class="chip" id="año-next" onclick="cambiarAño(1)">→</button>
+        </div>
+      </div>
+
+      <div class="stat-grid">
+        <div class="stat-card"><div class="label">Facturado en el año</div><div class="value" id="est-total-año">—</div></div>
+        <div class="stat-card alt"><div class="label">Media mensual</div><div class="value" id="est-media-mes">—</div></div>
+        <div class="stat-card"><div class="label">Facturas emitidas</div><div class="value" id="est-num-facturas">—</div></div>
+        <div class="stat-card"><div class="label">Ticket medio</div><div class="value" id="est-ticket-medio">—</div></div>
+      </div>
+
+      <div class="card">
+        <h3>Facturación mensual · 12 meses</h3>
+        <div class="bars" id="bars-12" style="height:180px;"></div>
+      </div>
+
+      <div class="two-col" style="margin-top:20px;">
+        <div class="card">
+          <h3>Por cliente</h3>
+          <div id="est-por-cliente"></div>
+        </div>
+        <div class="card">
+          <h3>Viviendas más facturadas</h3>
+          <div id="est-por-vivienda"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- BALANCE -->
+    <section class="view" id="view-balance">
+      <div class="page-head">
+        <div><span class="eyebrow">Contabilidad</span><h1>Balance</h1><p>El mismo balance que llevabas en Excel, calculado solo con tus facturas.</p></div>
+        <div style="display:flex;gap:10px;align-items:center;">
+          <div class="filters">
+            <button class="chip" onclick="cambiarAñoBalance(-1)">←</button>
+            <span class="chip active" id="balance-año-lbl" style="cursor:default;"></span>
+            <button class="chip" onclick="cambiarAñoBalance(1)">→</button>
+          </div>
+          <button class="btn secondary" onclick="exportarBalanceExcel()">⬇ Exportar a Excel</button>
+        </div>
+      </div>
+
+      <div class="card" style="padding:0;overflow:hidden;">
+        <table>
+          <thead><tr><th>Mes</th><th>Nº Factura</th><th>Importe neto</th><th>IVA</th><th>Total factura</th></tr></thead>
+          <tbody id="tbl-balance"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- SECCIONES / VIVIENDAS -->
+    <section class="view" id="view-secciones">
+      <div class="page-head">
+        <div><span class="eyebrow">Catálogo</span><h1>Viviendas</h1><p>Códigos de vivienda y su cliente asociado, para añadir líneas más rápido.</p></div>
+        <button class="btn" onclick="openViviendaModal()">+ Nueva vivienda</button>
+      </div>
+      <div class="card" style="padding:0;overflow:hidden;">
+        <table><thead><tr><th>Código</th><th>Cliente</th><th>Tarifa base</th><th></th></tr></thead>
+        <tbody id="tbl-viviendas"></tbody></table>
+      </div>
+    </section>
+
+    <!-- AJUSTES -->
+    <section class="view" id="view-ajustes">
+      <div class="page-head">
+        <div><span class="eyebrow">Configuración</span><h1>Ajustes</h1><p>Tus datos fiscales y de pago, tal y como aparecen en el PDF.</p></div>
+      </div>
+      <div class="settings-form">
+        <div class="card">
+          <h3>Datos del emisor</h3>
+          <div class="form-grid">
+            <div class="field span2"><label>Nombre</label><input id="aj-nombre"></div>
+            <div class="field"><label>NIF/CIF</label><input id="aj-nif"></div>
+            <div class="field"><label>Teléfono</label><input id="aj-tel"></div>
+            <div class="field span2"><label>Dirección</label><input id="aj-dir"></div>
+            <div class="field span2"><label>Email</label><input id="aj-email"></div>
+          </div>
+        </div>
+        <div class="card">
+          <h3>Datos de pago</h3>
+          <div class="form-grid">
+            <div class="field"><label>Banco</label><input id="aj-banco"></div>
+            <div class="field"><label>IBAN</label><input id="aj-iban"></div>
+          </div>
+        </div>
+        <div class="card">
+          <h3>Facturación</h3>
+          <div class="form-grid">
+            <div class="field"><label>Prefijo de factura</label><input id="aj-prefijo"><div class="hint">Ej. FAC-2026-</div></div>
+            <div class="field"><label>Siguiente número</label><input id="aj-siguiente" type="number" min="1"></div>
+            <div class="field"><label>IVA por defecto (%)</label><input id="aj-iva" type="number" min="0" step="0.1"></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3>Recordatorios</h3>
+          <p class="hint" style="margin:-6px 0 16px;font-size:13px;">Estos ajustes controlan cuándo el Dashboard marca una factura como "atrasada" y te dejan añadir un aviso mensual a tu Google Calendar sin conectar ninguna cuenta.</p>
+          <div class="form-grid">
+            <div class="field"><label>Avisar de cobro pendiente a partir de (días)</label><input id="aj-dias-aviso" type="number" min="1"></div>
+            <div class="field"><label>Día del mes en que facturas</label><input id="aj-dia-facturacion" type="number" min="1" max="28"></div>
+          </div>
+          <div class="modal-actions" style="justify-content:flex-start;margin-top:14px;">
+            <button class="btn secondary small" onclick="gcalRecordatorioMensual()">📅 Añadir recordatorio mensual a Google Calendar</button>
+          </div>
+        </div>
+        <div class="modal-actions" style="margin-top:20px;">
+          <button class="btn" onclick="guardarAjustes()">Guardar ajustes</button>
+        </div>
+
+        <div class="card db-card">
+          <h3>Base de datos</h3>
+          <p class="hint" style="margin:-6px 0 16px;font-size:13px;">
+            Por defecto tus datos se guardan en este navegador (o en Claude, si estás usándolo aquí). Si vas a subir esta app a GitHub Pages y quieres que clientes y facturas se vean igual desde cualquier dispositivo, conecta una base de datos gratuita en la nube (Supabase).
+          </p>
+          <div class="db-status-row">
+            <span class="sync-pill" id="db-status-pill"><span class="dot"></span><span id="db-status-label">Sin comprobar</span></span>
+            <button class="btn secondary small" onclick="probarConexionDB()">Probar conexión</button>
+            <button class="btn ghost small" onclick="forzarSincronizacion()">Sincronizar ahora</button>
+          </div>
+          <div class="form-grid">
+            <div class="field span2">
+              <label>Modo de guardado</label>
+              <select id="db-proveedor" onchange="toggleDbFields()">
+                <option value="local">Local / Claude (automático, sin configurar nada)</option>
+                <option value="supabase">Supabase (nube gratuita, recomendado para GitHub Pages)</option>
+              </select>
+            </div>
+            <div class="field span2" id="db-url-field"><label>Project URL de Supabase</label><input id="db-url" placeholder="https://xxxxx.supabase.co"></div>
+            <div class="field span2" id="db-key-field"><label>Anon public key</label><input id="db-key" placeholder="eyJhbGciOi..."></div>
+          </div>
+          <div id="db-instructions" style="margin-top:14px;">
+            <p style="font-size:13px;margin:0 0 8px;color:#40514a;"><b>Cómo conectarlo (gratis, ~5 minutos):</b></p>
+            <ol class="steps">
+              <li>Crea una cuenta en <b>supabase.com</b> y un proyecto nuevo (plan Free).</li>
+              <li>Entra en <b>SQL Editor</b> y pega este script para crear la tabla:</li>
+            </ol>
+            <div class="code-box">
+              <button class="copy-btn" onclick="copiarSQL()">Copiar</button>
+              <span id="sql-snippet">create table monclean_data (
+  id text primary key,
+  data jsonb,
+  updated_at timestamptz default now()
+);
+alter table monclean_data enable row level security;
+create policy "acceso publico anon" on monclean_data
+  for all using (true) with check (true);</span>
+            </div>
+            <ol class="steps" start="3">
+              <li>Ve a <b>Project Settings → API</b> y copia la <b>Project URL</b> y la <b>anon public key</b> aquí arriba.</li>
+              <li>Pulsa «Probar conexión» y luego «Guardar ajustes». Cuando subas el index.html a GitHub Pages, todos los que abran el enlace verán los mismos clientes y facturas.</li>
+            </ol>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+</div>
+
+<!-- MODAL CLIENTE -->
+<div class="overlay" id="modal-cliente">
+  <div class="modal">
+    <div class="modal-head"><h2 id="cliente-modal-title">Nuevo cliente</h2><button class="modal-close" onclick="closeModal('modal-cliente')">✕</button></div>
+    <input type="hidden" id="cliente-id">
+    <div class="form-grid">
+      <div class="field span2"><label>Nombre / razón social</label><input id="cliente-nombre" placeholder="HHD Rentals, S.L. (Interhome Group)"></div>
+      <div class="field"><label>NIF/CIF</label><input id="cliente-nif" placeholder="B08654568"></div>
+      <div class="field"><label>Teléfono</label><input id="cliente-tel"></div>
+      <div class="field span2"><label>Dirección</label><input id="cliente-dir" placeholder="Avd. del Marquesat, 24, 03700, Denia - Alicante"></div>
+      <div class="field span2"><label>Email</label><input id="cliente-email" placeholder="monclean.denia@gmail.com"></div>
+    </div>
+    <div class="modal-actions">
+      <button class="btn ghost" onclick="closeModal('modal-cliente')">Cancelar</button>
+      <button class="btn" onclick="guardarCliente()">Guardar cliente</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL VIVIENDA -->
+<div class="overlay" id="modal-vivienda">
+  <div class="modal">
+    <div class="modal-head"><h2 id="vivienda-modal-title">Nueva vivienda</h2><button class="modal-close" onclick="closeModal('modal-vivienda')">✕</button></div>
+    <input type="hidden" id="vivienda-id">
+    <div class="form-grid">
+      <div class="field span2"><label>Código</label><input id="vivienda-codigo" placeholder="ES9700.477.1"></div>
+      <div class="field span2"><label>Cliente</label><select id="vivienda-cliente"></select></div>
+      <div class="field"><label>Tarifa base (€)</label><input id="vivienda-tarifa" type="number" step="0.01"></div>
+    </div>
+    <div class="modal-actions">
+      <button class="btn ghost" onclick="closeModal('modal-vivienda')">Cancelar</button>
+      <button class="btn" onclick="guardarVivienda()">Guardar vivienda</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL FACTURA -->
+<div class="overlay" id="modal-factura">
+  <div class="modal wide">
+    <div class="modal-head"><h2 id="factura-modal-title">Nueva factura</h2><button class="modal-close" onclick="closeModal('modal-factura')">✕</button></div>
+    <input type="hidden" id="factura-id">
+    <div class="form-grid">
+      <div class="field"><label>Número</label><input id="factura-numero" class="mono" readonly></div>
+      <div class="field"><label>Fecha</label><input id="factura-fecha" type="date"></div>
+      <div class="field span2"><label>Cliente</label>
+        <div style="display:flex;gap:8px;">
+          <select id="factura-cliente" onchange="renderLineaViviendaOptions()" style="flex:1;"></select>
+          <button type="button" class="icon-btn" title="Crear cliente nuevo" onclick="abrirClienteDesdeFactura()">+</button>
+        </div>
+      </div>
+      <div class="field"><label>IVA (%)</label><input id="factura-iva" type="number" step="0.1" oninput="recalcTotales()"></div>
+      <div class="field"><label>Estado</label>
+        <select id="factura-estado"><option value="pendiente">Pendiente</option><option value="pagada">Pagada</option></select>
+      </div>
+    </div>
+
+    <div style="margin-top:20px;">
+      <div class="lineas-head">
+        <div>Vivienda / descripción</div><div>Concepto</div><div>Fecha servicio</div><div>Importe €</div><div></div>
+      </div>
+      <div id="lineas-container"></div>
+      <button class="btn secondary small" onclick="addLineaRow()">+ Añadir línea</button>
+    </div>
+
+    <div class="totales-box">
+      <div class="trow"><span>Subtotal</span><span class="mono" id="fac-subtotal">0,00 €</span></div>
+      <div class="trow"><span>IVA</span><span class="mono" id="fac-ivaimporte">0,00 €</span></div>
+      <div class="trow total"><span>Total</span><span class="mono" id="fac-total">0,00 €</span></div>
+    </div>
+
+    <div class="modal-actions">
+      <button class="btn ghost" onclick="closeModal('modal-factura')">Cancelar</button>
+      <button class="btn" onclick="guardarFactura()">Guardar factura</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL IMPORTAR -->
+<div class="overlay" id="modal-importar">
+  <div class="modal wide">
+    <div class="modal-head"><h2>Importar factura(s)</h2><button class="modal-close" onclick="closeModal('modal-importar')">✕</button></div>
+
+    <div class="provider-tabs">
+      <button class="chip active" id="tab-csv" onclick="cambiarTabImportar('csv')">Desde CSV</button>
+      <button class="chip" id="tab-pdf" onclick="cambiarTabImportar('pdf')">Desde PDF</button>
+    </div>
+
+    <div id="panel-csv">
+      <p style="font-size:13px;color:#40514a;margin:0 0 12px;">
+        Sube un CSV con una fila por cada línea de servicio (mismo número de factura repetido en varias filas si tiene varias viviendas). Si el cliente o la vivienda no existen, se crean solos.
+      </p>
+      <div class="form-grid full">
+        <div class="field"><label>Archivo CSV</label><input type="file" id="csv-file" accept=".csv" onchange="onArchivoCSV(this)"></div>
+      </div>
+      <button class="btn ghost small" style="margin-top:8px;" onclick="descargarPlantillaCSV()">Descargar plantilla CSV de ejemplo</button>
+    </div>
+
+    <div id="panel-pdf" style="display:none;">
+      <p style="font-size:13px;color:#40514a;margin:0 0 12px;">
+        Sube uno o varios PDF de facturas (puedes seleccionar varios a la vez). Reconoce tanto el formato nuevo de esta app como el formato antiguo (una sola línea de descripción, fechas como "1/7/2026", códigos con o sin "ES" delante, o incluso sin código). Se leerá el texto de cada PDF e intentaremos reconocer cliente, líneas y totales.
+      </p>
+      <div class="form-grid full">
+        <div class="field"><label>Archivo(s) PDF</label><input type="file" id="pdf-file" accept="application/pdf" multiple onchange="onArchivoPDF(this)"></div>
+      </div>
+      <p class="hint" id="pdf-status" style="margin-top:6px;"></p>
+    </div>
+
+    <div id="preview-importar" style="margin-top:20px;"></div>
+
+    <div class="modal-actions">
+      <button class="btn ghost" onclick="closeModal('modal-importar')">Cancelar</button>
+      <button class="btn" id="btn-confirmar-importar" onclick="confirmarImportacion()" disabled>Confirmar importación</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+/* ============================= ESTADO ============================= */
+let state = null;
+let currentView = 'dashboard';
+let facturaFiltro = 'todas';
+let añoEstadisticas = new Date().getFullYear();
+let añoBalance = new Date().getFullYear();
+let clienteOrigenModal = null;
+
+const seed = () => ({
+  clientes: [
+    { id: 'c1', nombre: 'HHD Rentals, S.L. (Interhome Group)', nif: 'B08654568', direccion: 'Avd. del Marquesat, 24, 03700, Denia - Alicante', email: 'monclean.denia@gmail.com', tel: '' }
+  ],
+  viviendas: [
+    { id:'v1', codigo:'ES9700.477.1', clienteId:'c1', tarifa:99.17 },
+    { id:'v2', codigo:'ES9700.479.3', clienteId:'c1', tarifa:107.44 },
+    { id:'v3', codigo:'ES9700.475.4', clienteId:'c1', tarifa:86.78 },
+    { id:'v4', codigo:'ES9700.188.5', clienteId:'c1', tarifa:72.73 },
+    { id:'v5', codigo:'ES9700.176.1', clienteId:'c1', tarifa:71.90 },
+    { id:'v6', codigo:'ES9700.188.6', clienteId:'c1', tarifa:72.73 },
+    { id:'v7', codigo:'ES9700.664.1', clienteId:'c1', tarifa:119.01 },
+    { id:'v8', codigo:'ES9700.660.3', clienteId:'c1', tarifa:89.26 },
+    { id:'v9', codigo:'ES9700.181.1', clienteId:'c1', tarifa:99.17 },
+    { id:'v10', codigo:'ES9700.199.2', clienteId:'c1', tarifa:82.65 },
+    { id:'v11', codigo:'ES9700.6004.1', clienteId:'c1', tarifa:59.50 },
+    { id:'v12', codigo:'ES9700.774.1', clienteId:'c1', tarifa:99.17 }
+  ],
+  facturas: [
+    { id:'f1', numero:'FAC-2026-0035', fecha:'2026-04-08', clienteId:'c1', ivaPct:21, estado:'pendiente',
+      lineas:[
+        {codigo:'ES9700.477.1', concepto:'limpieza/lavandería', fechaServicio:'2026-04-01', importe:99.17},
+        {codigo:'ES9700.479.3', concepto:'limpieza/lavandería', fechaServicio:'2026-04-01', importe:107.44},
+        {codigo:'ES9700.475.4', concepto:'limpieza/lavandería', fechaServicio:'2026-04-01', importe:86.78},
+        {codigo:'ES9700.188.5', concepto:'limpieza/lavandería', fechaServicio:'2026-04-02', importe:72.73},
+        {codigo:'ES9700.176.1', concepto:'limpieza/lavandería', fechaServicio:'2026-04-02', importe:71.90},
+        {codigo:'ES9700.188.6', concepto:'limpieza/lavandería', fechaServicio:'2026-04-02', importe:72.73},
+        {codigo:'ES9700.664.1', concepto:'limpieza/lavandería', fechaServicio:'2026-04-02', importe:119.01},
+        {codigo:'ES9700.660.3', concepto:'limpieza/lavandería', fechaServicio:'2026-04-02', importe:89.26},
+        {codigo:'ES9700.181.1', concepto:'limpieza/lavandería', fechaServicio:'2026-04-03', importe:99.17},
+        {codigo:'ES9700.199.2', concepto:'limpieza/lavandería', fechaServicio:'2026-04-03', importe:82.65},
+        {codigo:'ES9700.6004.1', concepto:'limpieza/lavandería', fechaServicio:'2026-04-03', importe:59.50},
+        {codigo:'ES9700.774.1', concepto:'limpieza/lavandería', fechaServicio:'2026-04-03', importe:99.17},
+        {codigo:'ES9700.188.6', concepto:'limpieza/lavandería', fechaServicio:'2026-04-06', importe:72.73},
+        {codigo:'ES9700.477.1', concepto:'limpieza/lavandería', fechaServicio:'2026-04-07', importe:99.17}
+      ]}
+  ],
+  ajustes: {
+    nombre:'Monica de la Rosa Jiménez', nif:'41460896S', tel:'685719927',
+    direccion:'Calle Diana 54, 1 pta 2, 03700, Denia, Alicante', email:'monclean.denia@gmail.com',
+    banco:'Caja Rural Cajamar', iban:'ES79 3058 2510 3727 2001 5650',
+    prefijo:'FAC-2026-', siguiente: 36, iva: 21, diasAvisoPago: 15, diaFacturacion: 1
+  },
+  db: { proveedor: 'local', url:'', key:'' },
+  pendientes: []
+});
+
+// Clientes reales que nos pasaste (HHD_RENTALS.pdf): se añaden solos si faltan, sin duplicar,
+// así al facturar o importar ya están disponibles sin tener que escribirlos a mano.
+const KNOWN_CLIENTES = [
+  { nombre:'HHD Rentals, S.L. (Interhome Group)', nif:'B08654568', direccion:'Avd. del Marquesat, 24, 03700, Denia - Alicante' },
+  { nombre:'Mongomar SLU', nif:'B-03034360', direccion:'C/ Marqués de Campos, 54-2º, 03700, Denia - Alicante' },
+  { nombre:'María Eugenia Caudeli SLU', nif:'B-54351762', direccion:'C/ Marques de Campos, 54 - 2º, 03700, Denia - Alicante' },
+  { nombre:'Servicios Denia S.L.U.', nif:'B03160470', direccion:'Ctra. de las Marinas Km2, C.C. El Poblet, 03700, Denia - Alicante' },
+  { nombre:'Turval S.A.', nif:'A03182490', direccion:'C.C. El Poblet 146B, 03700, Denia - Alicante' },
+  { nombre:'Erico Claudio Sala Macera', nif:'47062529K', direccion:'C/ Fátima 33, 3º dcha., 02004, Albacete' }
+];
+function ensureClientesConocidos(){
+  let cambios = 0;
+  KNOWN_CLIENTES.forEach(kc=>{
+    const existente = state.clientes.find(c=> normalizeNif(c.nif)===normalizeNif(kc.nif) || c.nombre.toLowerCase()===kc.nombre.toLowerCase());
+    if(!existente){
+      state.clientes.push({ id: uid(), nombre:kc.nombre, nif:kc.nif, direccion:kc.direccion, email:'', tel:'' });
+      cambios++;
+    }else if(!existente.nif && kc.nif){
+      existente.nif = kc.nif; // rellena el NIF si se había guardado vacío en una importación anterior
+      cambios++;
+    }
+  });
+  return cambios;
+}
+
+// Catálogo real de viviendas (tal cual estaban en la app), para que salgan ya cargadas de base
+// en cualquier instalación nueva, sin tener que darlas de alta a mano una por una.
+// Nota: se dejó fuera "Preuba 1" (HHD Rentals, 72,73 €) por parecer una fila de prueba/typo;
+// si en realidad era una vivienda real, se puede añadir a mano desde Viviendas → Nueva vivienda.
+const KNOWN_VIVIENDAS = [
+  { codigo:'ES9700.477.1', clienteNombre:'HHD Rentals, S.L. (Interhome Group)', tarifa:99.17 },
+  { codigo:'ES9700.479.3', clienteNombre:'HHD Rentals, S.L. (Interhome Group)', tarifa:107.44 },
+  { codigo:'ES9700.475.4', clienteNombre:'HHD Rentals, S.L. (Interhome Group)', tarifa:86.78 },
+  { codigo:'ES9700.188.5', clienteNombre:'HHD Rentals, S.L. (Interhome Group)', tarifa:72.73 },
+  { codigo:'ES9700.176.1', clienteNombre:'HHD Rentals, S.L. (Interhome Group)', tarifa:71.90 },
+  { codigo:'ES9700.188.6', clienteNombre:'HHD Rentals, S.L. (Interhome Group)', tarifa:72.73 },
+  { codigo:'ES9700.664.1', clienteNombre:'HHD Rentals, S.L. (Interhome Group)', tarifa:119.01 },
+  { codigo:'ES9700.660.3', clienteNombre:'HHD Rentals, S.L. (Interhome Group)', tarifa:89.26 },
+  { codigo:'ES9700.181.1', clienteNombre:'HHD Rentals, S.L. (Interhome Group)', tarifa:99.17 },
+  { codigo:'ES9700.199.2', clienteNombre:'HHD Rentals, S.L. (Interhome Group)', tarifa:82.65 },
+  { codigo:'ES9700.6004.1', clienteNombre:'HHD Rentals, S.L. (Interhome Group)', tarifa:59.50 },
+  { codigo:'ES9700.774.1', clienteNombre:'HHD Rentals, S.L. (Interhome Group)', tarifa:99.17 },
+  { codigo:'ES9700.483.1', clienteNombre:'HHD Rentals, S.L. (Interhome Group)', tarifa:144.00 },
+  { codigo:'9700.483.1', clienteNombre:'HHD Rentals, S.L. (Interhome Group)', tarifa:215.70 },
+  { codigo:'ES9700.479.2', clienteNombre:'HHD Rentals, S.L. (Interhome Group)', tarifa:130.00 },
+  { codigo:'ELS POBLETS 56', clienteNombre:'Servicios Denia S.L.U.', tarifa:46.80 },
+  { codigo:'Apto 11 Urb. Aldebaran', clienteNombre:'Mongomar SLU', tarifa:75.00 },
+  { codigo:'Apto C - Urb. La Rosaleda', clienteNombre:'Mongomar SLU', tarifa:150.00 },
+  { codigo:'Apto. A - Urb. La Rosaleda', clienteNombre:'Mongomar SLU', tarifa:85.00 },
+  { codigo:'Retiro Park 35B', clienteNombre:'Turval S.A.', tarifa:46.80 },
+  { codigo:'Retiro Park 40A', clienteNombre:'Turval S.A.', tarifa:40.60 },
+  { codigo:'Retiro Park 47B', clienteNombre:'Turval S.A.', tarifa:46.80 },
+  { codigo:'Retiro Park 39B', clienteNombre:'Turval S.A.', tarifa:40.60 },
+  { codigo:'Retiro Park 42B', clienteNombre:'Turval S.A.', tarifa:46.80 },
+  { codigo:'Retiro Park 43A', clienteNombre:'Turval S.A.', tarifa:46.80 },
+  { codigo:'Retiro Park 43B', clienteNombre:'Turval S.A.', tarifa:46.80 },
+  { codigo:'Retiro Park 44B', clienteNombre:'Turval S.A.', tarifa:46.80 },
+  { codigo:'Retiro Park 46B', clienteNombre:'Turval S.A.', tarifa:46.80 },
+  { codigo:'Retiro Park 46A', clienteNombre:'Turval S.A.', tarifa:46.80 },
+  { codigo:'Retiro Park 36A', clienteNombre:'Turval S.A.', tarifa:46.80 },
+  { codigo:'VISTAMAR 3-4-10', clienteNombre:'Servicios Denia S.L.U.', tarifa:46.80 },
+  { codigo:'RETIRO 3505', clienteNombre:'Servicios Denia S.L.U.', tarifa:46.80 },
+  { codigo:'PLAYA SOL MED.', clienteNombre:'Servicios Denia S.L.U.', tarifa:46.80 },
+  { codigo:'FARO 11', clienteNombre:'Servicios Denia S.L.U.', tarifa:46.80 },
+  { codigo:'FARO 25', clienteNombre:'Servicios Denia S.L.U.', tarifa:46.80 },
+  { codigo:'FARO 10', clienteNombre:'Servicios Denia S.L.U.', tarifa:46.80 },
+  { codigo:'FARO 17', clienteNombre:'Servicios Denia S.L.U.', tarifa:46.80 },
+  { codigo:'DIANIUM', clienteNombre:'Servicios Denia S.L.U.', tarifa:46.80 },
+  { codigo:'ELEGANCE 17-2B', clienteNombre:'Servicios Denia S.L.U.', tarifa:46.80 },
+  { codigo:'ELEGANCE 17-2-B', clienteNombre:'Servicios Denia S.L.U.', tarifa:46.80 },
+  { codigo:'ELEGANCE 12-3-B', clienteNombre:'Servicios Denia S.L.U.', tarifa:46.80 },
+  { codigo:'SUEÑOS 9-1-2', clienteNombre:'Servicios Denia S.L.U.', tarifa:46.80 },
+  { codigo:'SUEÑOS 9-1-3', clienteNombre:'Servicios Denia S.L.U.', tarifa:46.80 },
+  { codigo:'Chalet Florida', clienteNombre:'Servicios Denia S.L.U.', tarifa:255.00 },
+  { codigo:'Apto. Bajo 4 Urb. Aldebaran', clienteNombre:'María Eugenia Caudeli SLU', tarifa:85.00 },
+  { codigo:'Apto. 10 Urb. Aldebaran', clienteNombre:'María Eugenia Caudeli SLU', tarifa:75.00 },
+  { codigo:'Apto 30 - Urb. Golden Park', clienteNombre:'Erico Claudio Sala Macera', tarifa:70.00 }
+];
+function ensureViviendasConocidas(){
+  let añadidas = 0;
+  KNOWN_VIVIENDAS.forEach(kv=>{
+    const yaExiste = state.viviendas.some(v=> v.codigo.toLowerCase()===kv.codigo.toLowerCase());
+    if(yaExiste) return;
+    const cliente = state.clientes.find(c=> c.nombre.toLowerCase()===kv.clienteNombre.toLowerCase());
+    state.viviendas.push({ id: uid(), codigo: kv.codigo, clienteId: cliente ? cliente.id : '', tarifa: kv.tarifa });
+    añadidas++;
+  });
+  return añadidas;
+}
+
+// Corrige viviendas cuyo código quedó con "limpieza/lavandería" pegado por un fallo de importación
+// anterior (p.ej. "Retiro Park 35B limpieza/lavandería" -> "Retiro Park 35B"), y actualiza también
+// las líneas de las facturas que ya usaban ese código, para que todo quede consistente.
+function limpiarViviendasDuplicadas(){
+  let cambios = 0;
+  const renombres = {};
+
+  state.viviendas.forEach(v=>{
+    const limpio = limpiarCodigoVivienda(v.codigo).codigo;
+    if(limpio !== v.codigo){
+      renombres[v.codigo] = limpio;
+      v.codigo = limpio;
+      cambios++;
+    }
+  });
+
+  // si al limpiar dos viviendas acaban con el mismo código, nos quedamos con una sola
+  const vistos = {};
+  state.viviendas = state.viviendas.filter(v=>{
+    if(vistos[v.codigo]){
+      renombres[v.codigo] = v.codigo; // por si acaso, ya apunta a sí mismo
+      return false;
+    }
+    vistos[v.codigo] = true;
+    return true;
+  });
+
+  if(Object.keys(renombres).length){
+    state.facturas.forEach(f=> f.lineas.forEach(l=>{
+      if(renombres[l.codigo]) l.codigo = renombres[l.codigo];
+    }));
+  }
+  return cambios;
+}
+
+const STORAGE_KEY = 'monclean-data';
+let syncMode = 'checking'; // 'claude' | 'supabase' | 'local' | 'memory'
+
+function hasClaudeStorage(){ return typeof window.storage !== 'undefined' && window.storage && typeof window.storage.get === 'function'; }
+
+function supabaseHeaders(){
+  return {
+    'apikey': state.db.key,
+    'Authorization': 'Bearer ' + state.db.key,
+    'Content-Type': 'application/json',
+    'Prefer': 'resolution=merge-duplicates,return=minimal'
+  };
+}
+async function supabaseSave(){
+  const url = state.db.url.replace(/\/$/,'') + '/rest/v1/monclean_data';
+  const res = await fetch(url, { method:'POST', headers: supabaseHeaders(), body: JSON.stringify([{ id:'app', data: state }]) });
+  if(!res.ok) throw new Error('Supabase save failed: '+res.status);
+}
+async function supabaseLoad(){
+  const url = state.db.url.replace(/\/$/,'') + `/rest/v1/monclean_data?id=eq.app&select=data`;
+  const res = await fetch(url, { headers: { 'apikey': state.db.key, 'Authorization':'Bearer '+state.db.key } });
+  if(!res.ok) throw new Error('Supabase load failed: '+res.status);
+  const rows = await res.json();
+  return rows && rows[0] ? rows[0].data : null;
+}
+
+function setSyncPill(mode, label){
+  ['sync-pill','db-status-pill'].forEach(id=>{
+    const el = document.getElementById(id);
+    if(!el) return;
+    el.className = 'sync-pill ' + mode;
+  });
+  const l1 = document.getElementById('sync-label'); if(l1) l1.textContent = label;
+  const l2 = document.getElementById('db-status-label'); if(l2) l2.textContent = label;
+}
+
+async function loadState(){
+  // 1) intenta cargar la configuración local mínima para saber si hay Supabase configurado
+  let local = null;
+  try{ const raw = localStorage.getItem(STORAGE_KEY); if(raw) local = JSON.parse(raw); }catch(e){ local = null; }
+
+  if(hasClaudeStorage()){
+    try{
+      const res = await window.storage.get(STORAGE_KEY);
+      state = res && res.value ? JSON.parse(res.value) : (local || seed());
+      syncMode = 'claude';
+      setSyncPill('claude','Guardado en Claude');
+      return;
+    }catch(e){ /* sigue probando otras vías */ }
+  }
+
+  state = local || seed();
+
+  if(state.db && state.db.proveedor === 'supabase' && state.db.url && state.db.key){
+    try{
+      const remote = await supabaseLoad();
+      if(remote) state = remote;
+      syncMode = 'supabase';
+      setSyncPill('cloud','Conectado a Supabase');
+      return;
+    }catch(e){
+      syncMode = 'local';
+      setSyncPill('error','Supabase sin conexión · usando local');
+      return;
+    }
+  }
+
+  syncMode = local ? 'local' : 'local';
+  setSyncPill('local', localStorage.getItem ? 'Guardado en este navegador' : 'Solo en memoria');
+}
+
+async function saveState(){
+  // Claude (si está disponible dentro de claude.ai)
+  if(hasClaudeStorage()){
+    try{ await window.storage.set(STORAGE_KEY, JSON.stringify(state)); }catch(e){}
+  }
+  // localStorage siempre, como copia local / respaldo para uso fuera de Claude
+  try{ localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); }catch(e){}
+
+  // Supabase, si está configurado
+  if(state.db && state.db.proveedor === 'supabase' && state.db.url && state.db.key){
+    try{
+      await supabaseSave();
+      setSyncPill('cloud','Conectado a Supabase');
+    }catch(e){
+      setSyncPill('error','Supabase sin conexión · guardado local');
+    }
+  }else if(!hasClaudeStorage()){
+    setSyncPill('local','Guardado en este navegador');
+  }
+}
+
+async function probarConexionDB(){
+  const proveedor = document.getElementById('db-proveedor').value;
+  if(proveedor==='local'){ toast('El modo local no necesita conexión'); return; }
+  const url = document.getElementById('db-url').value.trim();
+  const key = document.getElementById('db-key').value.trim();
+  if(!url || !key){ toast('Completa la URL y la clave primero'); return; }
+  const prevUrl = state.db.url, prevKey = state.db.key;
+  state.db.url = url; state.db.key = key;
+  try{
+    await supabaseLoad();
+    setSyncPill('cloud','Conexión correcta');
+    toast('Conectado con Supabase ✓');
+  }catch(e){
+    state.db.url = prevUrl; state.db.key = prevKey;
+    setSyncPill('error','No se pudo conectar');
+    toast('No se pudo conectar. Revisa la URL/clave y que la tabla exista.');
+  }
+}
+async function forzarSincronizacion(){
+  await saveState();
+  toast('Sincronizado');
+}
+function toggleDbFields(){
+  const p = document.getElementById('db-proveedor').value;
+  document.getElementById('db-url-field').style.display = p==='supabase' ? 'flex' : 'none';
+  document.getElementById('db-key-field').style.display = p==='supabase' ? 'flex' : 'none';
+  document.getElementById('db-instructions').style.display = p==='supabase' ? 'block' : 'none';
+}
+function copiarSQL(){
+  const txt = document.getElementById('sql-snippet').textContent;
+  navigator.clipboard?.writeText(txt).then(()=>toast('SQL copiado'));
+}
+
+/* ============================= UTIL ============================= */
+const eur = n => (Number(n)||0).toLocaleString('es-ES',{minimumFractionDigits:2,maximumFractionDigits:2}) + ' €';
+const fechaEs = iso => { if(!iso) return ''; const [y,m,d]=iso.split('-'); return `${d}/${m}/${y}`; };
+const uid = () => Math.random().toString(36).slice(2,9);
+const normalizeNif = s => (s||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
+
+function initials(nombre){
+  const words = nombre.trim().split(/\s+/).filter(Boolean);
+  return ((words[0]?.[0]||'') + (words[1]?.[0]||'')).toUpperCase();
+}
+const AVATAR_COLORS = ['#0e6b64','#b98a2c','#cf5f42','#5b7fa6','#7d6bb0','#3f8f6a'];
+function avatarColor(nombre){
+  let h=0; for(let i=0;i<nombre.length;i++) h = nombre.charCodeAt(i) + ((h<<5)-h);
+  return AVATAR_COLORS[Math.abs(h)%AVATAR_COLORS.length];
+}
+function clienteById(id){ return state.clientes.find(c=>c.id===id); }
+function viviendasDeCliente(clienteId){ return state.viviendas.filter(v=>v.clienteId===clienteId); }
+
+function facturaTotales(f){
+  const subtotal = f.lineas.reduce((s,l)=>s+Number(l.importe||0),0);
+  const ivaImporte = subtotal * (Number(f.ivaPct||0)/100);
+  return { subtotal, ivaImporte, total: subtotal+ivaImporte };
+}
+
+function toast(msg){
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.classList.add('show');
+  clearTimeout(t._timer);
+  t._timer = setTimeout(()=>t.classList.remove('show'), 2200);
+}
+
+/* ============================= NAV ============================= */
+document.querySelectorAll('.navbtn').forEach(btn=>{
+  btn.addEventListener('click', ()=>{
+    document.querySelectorAll('.navbtn').forEach(b=>b.classList.remove('active'));
+    btn.classList.add('active');
+    document.querySelectorAll('.view').forEach(v=>v.classList.remove('active'));
+    currentView = btn.dataset.view;
+    document.getElementById('view-'+currentView).classList.add('active');
+    document.querySelector('nav').classList.remove('open');
+    renderAll();
+  });
+});
+
+document.querySelectorAll('#filtro-estado .chip').forEach(chip=>{
+  chip.addEventListener('click', ()=>{
+    document.querySelectorAll('#filtro-estado .chip').forEach(c=>c.classList.remove('active'));
+    chip.classList.add('active');
+    facturaFiltro = chip.dataset.f;
+    renderFacturas();
+  });
+});
+
+function closeModal(id){ document.getElementById(id).classList.remove('active'); }
+function openModal(id){ document.getElementById(id).classList.add('active'); }
+function goToView(view){ document.querySelector(`.navbtn[data-view="${view}"]`).click(); }
+
+/* ============================= RECORDATORIOS: WHATSAPP + GOOGLE CALENDAR ============================= */
+function diasDesde(iso){ if(!iso) return 0; const ms = Date.now() - new Date(iso+'T00:00:00').getTime(); return Math.max(0, Math.floor(ms/86400000)); }
+function pad2(n){ return String(n).padStart(2,'0'); }
+function fechaCompacta(d){ return `${d.getFullYear()}${pad2(d.getMonth()+1)}${pad2(d.getDate())}`; }
+
+function gcalUrlAllDay(title, dateObj, details, recur){
+  const start = fechaCompacta(dateObj);
+  const endObj = new Date(dateObj); endObj.setDate(endObj.getDate()+1);
+  const end = fechaCompacta(endObj);
+  let url = `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent(title)}&dates=${start}/${end}&details=${encodeURIComponent(details)}`;
+  if(recur) url += `&recur=${encodeURIComponent(recur)}`;
+  return url;
+}
+
+function waLinkFactura(id){
+  const f = state.facturas.find(x=>x.id===id);
+  const c = clienteById(f.clienteId);
+  const t = facturaTotales(f);
+  const digits = (c?.tel||'').replace(/\D/g,'');
+  const telFull = digits.length===9 ? '34'+digits : digits;
+  const nombrePila = c?.nombre ? c.nombre.split(' ')[0] : '';
+  const msg = `Hola ${nombrePila}, te escribo para recordarte el pago de la factura ${f.numero} por ${eur(t.total)} (fecha ${fechaEs(f.fecha)}). ¡Gracias!`;
+  const url = telFull ? `https://api.whatsapp.com/send?phone=${telFull}&text=${encodeURIComponent(msg)}` : `https://api.whatsapp.com/send?text=${encodeURIComponent(msg)}`;
+  window.open(url, '_blank');
+}
+
+function gcalReminderFactura(id){
+  const f = state.facturas.find(x=>x.id===id);
+  const c = clienteById(f.clienteId);
+  const t = facturaTotales(f);
+  const mañana = new Date(); mañana.setDate(mañana.getDate()+1);
+  const title = `Cobrar factura ${f.numero} · ${c?c.nombre:''}`;
+  const details = `Importe: ${eur(t.total)}\nCliente: ${c?c.nombre:''}\nFecha factura: ${fechaEs(f.fecha)}\nIBAN: ${state.ajustes.iban}`;
+  window.open(gcalUrlAllDay(title, mañana, details), '_blank');
+}
+
+function gcalRecordatorioMensual(){
+  const dia = parseInt(document.getElementById('aj-dia-facturacion').value)||1;
+  const hoy = new Date();
+  let fecha = new Date(hoy.getFullYear(), hoy.getMonth(), dia);
+  if(fecha < hoy) fecha = new Date(hoy.getFullYear(), hoy.getMonth()+1, dia);
+  const title = 'Facturar servicios del mes · MonClean';
+  const details = 'Recuerda registrar y facturar los servicios de limpieza/lavandería del mes en tu app MonClean.';
+  window.open(gcalUrlAllDay(title, fecha, details, 'RRULE:FREQ=MONTHLY;COUNT=36'), '_blank');
+}
+
+function renderCobrosPendientes(){
+  const cont = document.getElementById('cobros-pendientes');
+  if(!cont) return;
+  const diasAviso = state.ajustes.diasAvisoPago ?? 15;
+  const lista = state.facturas.filter(f=>f.estado==='pendiente')
+    .map(f=>({ f, dias: diasDesde(f.fecha) }))
+    .sort((a,b)=>b.dias-a.dias);
+
+  cont.innerHTML = lista.length ? lista.map(({f,dias})=>{
+    const c = clienteById(f.clienteId);
+    const t = facturaTotales(f);
+    const atrasada = dias >= diasAviso;
+    return `<div class="tag-row">
+      <div class="tag-hole"></div>
+      <div class="who"><div class="name">${f.numero} · ${c? c.nombre : '—'}</div><div class="meta">${eur(t.total)} · hace ${dias} día${dias===1?'':'s'}</div></div>
+      <span class="badge ${atrasada?'pendiente':'pagada'}">${atrasada? 'atrasada' : 'pendiente'}</span>
+      <div class="row-actions">
+        <button class="icon-btn" title="Recordar por WhatsApp" onclick="waLinkFactura('${f.id}')">💬</button>
+        <button class="icon-btn" title="Recordatorio en Google Calendar" onclick="gcalReminderFactura('${f.id}')">📅</button>
+      </div>
+    </div>`;
+  }).join('') : `<div class="empty">No hay cobros pendientes. 🎉</div>`;
+}
+
+/* ============================= RENDER: DASHBOARD ============================= */
+function renderDashboard(){
+  const now = new Date();
+  const ym = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}`;
+  let facturadoMes = 0, pendiente = 0;
+  state.facturas.forEach(f=>{
+    const t = facturaTotales(f).total;
+    if((f.fecha||'').startsWith(ym)) facturadoMes += t;
+    if(f.estado==='pendiente') pendiente += t;
+  });
+  document.getElementById('st-mes').textContent = eur(facturadoMes);
+  document.getElementById('st-pendiente').textContent = eur(pendiente);
+  document.getElementById('st-clientes').innerHTML = state.clientes.length + ' <small>activos</small>';
+  document.getElementById('st-viviendas').innerHTML = state.viviendas.length + ' <small>en catálogo</small>';
+
+  // bars: last 6 months
+  const meses = [];
+  for(let i=5;i>=0;i--){
+    const d = new Date(now.getFullYear(), now.getMonth()-i, 1);
+    meses.push({ key:`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`, lbl:d.toLocaleDateString('es-ES',{month:'short'}).replace('.','') });
+  }
+  const totalsByMonth = meses.map(m=> state.facturas.filter(f=>(f.fecha||'').startsWith(m.key)).reduce((s,f)=>s+facturaTotales(f).total,0));
+  const max = Math.max(1, ...totalsByMonth);
+  document.getElementById('bars').innerHTML = meses.map((m,i)=>`
+    <div class="bar-col">
+      <div class="bar" style="height:${Math.max(6,(totalsByMonth[i]/max)*100)}%" title="${eur(totalsByMonth[i])}"></div>
+      <div class="lbl">${m.lbl}</div>
+    </div>`).join('');
+
+  const recent = [...state.facturas].sort((a,b)=> (b.fecha||'').localeCompare(a.fecha||'')).slice(0,5);
+  document.getElementById('recent-list').innerHTML = recent.length ? recent.map(f=>{
+    const c = clienteById(f.clienteId);
+    const t = facturaTotales(f).total;
+    return `<div class="tag-row">
+      <div class="tag-hole"></div>
+      <div class="who"><div class="name">${f.numero}</div><div class="meta">${c? c.nombre : '—'} · ${fechaEs(f.fecha)}</div></div>
+      <span class="badge ${f.estado}">${f.estado}</span>
+      <div class="amount">${eur(t)}</div>
+    </div>`;
+  }).join('') : `<div class="empty">Aún no hay facturas.</div>`;
+  renderCobrosPendientes();
+}
+
+/* ============================= RENDER: ESTADISTICAS ============================= */
+const MESES_ES = ['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];
+
+function cambiarAño(delta){
+  añoEstadisticas += delta;
+  renderEstadisticas();
+}
+
+function renderEstadisticas(){
+  document.getElementById('año-actual-lbl').textContent = añoEstadisticas;
+
+  const facturasAño = state.facturas.filter(f => (f.fecha||'').startsWith(String(añoEstadisticas)));
+  const totalesPorMes = new Array(12).fill(0);
+  facturasAño.forEach(f=>{
+    const mes = parseInt((f.fecha||'').split('-')[1],10) - 1;
+    if(mes>=0 && mes<12) totalesPorMes[mes] += facturaTotales(f).total;
+  });
+
+  const totalAño = totalesPorMes.reduce((s,v)=>s+v,0);
+  const mesesConDatos = totalesPorMes.filter(v=>v>0).length || 1;
+  document.getElementById('est-total-año').textContent = eur(totalAño);
+  document.getElementById('est-media-mes').textContent = eur(totalAño/mesesConDatos);
+  document.getElementById('est-num-facturas').innerHTML = facturasAño.length + ' <small>facturas</small>';
+  document.getElementById('est-ticket-medio').textContent = eur(facturasAño.length ? totalAño/facturasAño.length : 0);
+
+  const max = Math.max(1, ...totalesPorMes);
+  document.getElementById('bars-12').innerHTML = totalesPorMes.map((v,i)=>`
+    <div class="bar-col">
+      <div class="bar" style="height:${v>0 ? Math.max(6,(v/max)*100) : 2}%" title="${MESES_ES[i]}: ${eur(v)}"></div>
+      <div class="lbl">${MESES_ES[i]}</div>
+    </div>`).join('');
+
+  // por cliente
+  const porCliente = {};
+  facturasAño.forEach(f=>{
+    porCliente[f.clienteId] = (porCliente[f.clienteId]||0) + facturaTotales(f).total;
+  });
+  const clientesOrdenados = Object.entries(porCliente).sort((a,b)=>b[1]-a[1]);
+  const maxCliente = Math.max(1, ...clientesOrdenados.map(e=>e[1]));
+  document.getElementById('est-por-cliente').innerHTML = clientesOrdenados.length ? clientesOrdenados.map(([id,total],i)=>{
+    const c = clienteById(id);
+    return `<div class="rank-row">
+      <span class="rk-num">${i+1}</span>
+      <span class="rk-name">${c? c.nombre : 'Cliente eliminado'}</span>
+      <div class="rk-bar-wrap"><div class="rk-bar" style="width:${(total/maxCliente)*100}%"></div></div>
+      <span class="rk-amount">${eur(total)}</span>
+    </div>`;
+  }).join('') : `<div class="empty">Sin datos en ${añoEstadisticas}.</div>`;
+
+  // por vivienda
+  const porVivienda = {};
+  facturasAño.forEach(f=> f.lineas.forEach(l=>{
+    porVivienda[l.codigo] = (porVivienda[l.codigo]||0) + Number(l.importe||0);
+  }));
+  const viviendasOrdenadas = Object.entries(porVivienda).sort((a,b)=>b[1]-a[1]).slice(0,8);
+  const maxVivienda = Math.max(1, ...viviendasOrdenadas.map(e=>e[1]));
+  document.getElementById('est-por-vivienda').innerHTML = viviendasOrdenadas.length ? viviendasOrdenadas.map(([codigo,total],i)=>`
+    <div class="rank-row">
+      <span class="rk-num">${i+1}</span>
+      <span class="rk-name mono">${codigo}</span>
+      <div class="rk-bar-wrap"><div class="rk-bar" style="width:${(total/maxVivienda)*100}%"></div></div>
+      <span class="rk-amount">${eur(total)}</span>
+    </div>`).join('') : `<div class="empty">Sin datos en ${añoEstadisticas}.</div>`;
+}
+
+/* ============================= RENDER: BALANCE ============================= */
+const MESES_LARGOS = ['ENERO','FEBRERO','MARZO','ABRIL','MAYO','JUNIO','JULIO','AGOSTO','SEPTIEMBRE','OCTUBRE','NOVIEMBRE','DICIEMBRE'];
+
+function numeroFacturaOrden(numero){
+  const m = String(numero||'').match(/(\d+)\s*$/);
+  return m ? parseInt(m[1],10) : 0;
+}
+
+function construirFilasBalance(año){
+  const facturasAño = state.facturas
+    .filter(f => (f.fecha||'').startsWith(String(año)))
+    .slice()
+    .sort((a,b)=> numeroFacturaOrden(a.numero)-numeroFacturaOrden(b.numero) || (a.fecha||'').localeCompare(b.fecha||''));
+
+  const porTrimestre = [[],[],[],[]];
+  facturasAño.forEach(f=>{
+    const mes = parseInt((f.fecha||'1-01').split('-')[1],10)-1;
+    const q = Math.min(3, Math.floor((mes>=0?mes:0)/3));
+    porTrimestre[q].push(f);
+  });
+
+  const filas = []; // { tipo:'factura'|'subtotal'|'total', ... }
+  let netoAño=0, ivaAño=0, totalAño=0;
+
+  porTrimestre.forEach(lista=>{
+    if(!lista.length) return;
+    let netoQ=0, ivaQ=0, totalQ=0;
+    lista.forEach(f=>{
+      const mes = parseInt((f.fecha||'1-01').split('-')[1],10)-1;
+      const t = facturaTotales(f);
+      netoQ+=t.subtotal; ivaQ+=t.ivaImporte; totalQ+=t.total;
+      filas.push({ tipo:'factura', mes: MESES_LARGOS[mes]||'', numero:f.numero, neto:t.subtotal, iva:t.ivaImporte, total:t.total });
+    });
+    filas.push({ tipo:'subtotal', neto:netoQ, iva:ivaQ, total:totalQ });
+    netoAño+=netoQ; ivaAño+=ivaQ; totalAño+=totalQ;
+  });
+
+  if(facturasAño.length) filas.push({ tipo:'total', neto:netoAño, iva:ivaAño, total:totalAño });
+  return filas;
+}
+
+function cambiarAñoBalance(delta){ añoBalance += delta; renderBalance(); }
+
+function renderBalance(){
+  document.getElementById('balance-año-lbl').textContent = añoBalance;
+  const filas = construirFilasBalance(añoBalance);
+  const tbl = document.getElementById('tbl-balance');
+
+  tbl.innerHTML = filas.length ? filas.map(r=>{
+    if(r.tipo==='factura'){
+      return `<tr><td>${r.mes}</td><td class="mono">${r.numero}</td><td class="mono">${eur(r.neto)}</td><td class="mono">${eur(r.iva)}</td><td class="mono">${eur(r.total)}</td></tr>`;
+    }
+    if(r.tipo==='subtotal'){
+      return `<tr class="balance-subtotal"><td colspan="2">Subtotal trimestre</td><td class="mono">${eur(r.neto)}</td><td class="mono">${eur(r.iva)}</td><td class="mono">${eur(r.total)}</td></tr>`;
+    }
+    return `<tr class="balance-total"><td colspan="2">TOTAL ${añoBalance}</td><td class="mono">${eur(r.neto)}</td><td class="mono">${eur(r.iva)}</td><td class="mono">${eur(r.total)}</td></tr>`;
+  }).join('') : `<tr><td colspan="5"><div class="empty"><div class="display">Sin facturas en ${añoBalance}</div>Cuando registres facturas de este año, aparecerán aquí solas.</div></td></tr>`;
+}
+
+function exportarBalanceExcel(){
+  if(typeof XLSX === 'undefined'){ toast('No se pudo cargar el motor de Excel'); return; }
+  const años = [...new Set(state.facturas.map(f=>(f.fecha||'').slice(0,4)).filter(Boolean))].sort();
+  if(!años.length){ toast('Todavía no hay facturas para exportar'); return; }
+
+  const wb = XLSX.utils.book_new();
+  años.forEach(año=>{
+    const filas = construirFilasBalance(año);
+    const aoa = [['MES','Nº FACTURA','IMPORTE NETO','IVA','TOTAL FACTURA']];
+    filas.forEach(r=>{
+      if(r.tipo==='factura') aoa.push([r.mes, r.numero, r.neto, r.iva, r.total]);
+      else if(r.tipo==='subtotal') aoa.push(['', 'SUBTOTAL TRIMESTRE', r.neto, r.iva, r.total]);
+      else aoa.push(['', `TOTAL ${año}`, r.neto, r.iva, r.total]);
+    });
+    const ws = XLSX.utils.aoa_to_sheet(aoa);
+    ws['!cols'] = [{wch:12},{wch:16},{wch:14},{wch:12},{wch:14}];
+    for(let R=1; R<aoa.length; R++){
+      ['C','D','E'].forEach(col=>{
+        const cell = ws[col+(R+1)];
+        if(cell && typeof cell.v === 'number') cell.z = '#,##0.00" €"';
+      });
+    }
+    XLSX.utils.book_append_sheet(wb, ws, `Balance ${año}`.slice(0,31));
+  });
+  XLSX.writeFile(wb, `monclean-balance-${new Date().toISOString().slice(0,10)}.xlsx`);
+}
+
+/* ============================= RENDER: CLIENTES ============================= */
+function renderClientes(){
+  const q = (document.getElementById('buscar-cliente')?.value || '').toLowerCase();
+  const rows = state.clientes.filter(c=> c.nombre.toLowerCase().includes(q));
+  const tbl = document.getElementById('tbl-clientes');
+  tbl.innerHTML = rows.length ? rows.map(c=>`
+    <tr>
+      <td><div class="cliente-cell"><div class="avatar" style="background:${avatarColor(c.nombre)}">${initials(c.nombre)}</div><div><b>${c.nombre}</b><div class="hint">${c.direccion||''}</div></div></div></td>
+      <td class="mono">${c.nif||'—'}</td>
+      <td>${c.email||'—'}</td>
+      <td>${viviendasDeCliente(c.id).length}</td>
+      <td><div class="row-actions">
+        <button class="icon-btn" onclick="openClienteModal('${c.id}')" title="Editar">✎</button>
+        <button class="icon-btn" onclick="eliminarCliente('${c.id}')" title="Eliminar">🗑</button>
+      </div></td>
+    </tr>`).join('') : `<tr><td colspan="5"><div class="empty"><div class="display">Sin clientes todavía</div>Añade el primero con «Nuevo cliente».</div></td></tr>`;
+}
+
+function openClienteModal(id){
+  document.getElementById('cliente-id').value = id||'';
+  const c = id ? clienteById(id) : null;
+  document.getElementById('cliente-modal-title').textContent = id ? 'Editar cliente' : 'Nuevo cliente';
+  document.getElementById('cliente-nombre').value = c?.nombre||'';
+  document.getElementById('cliente-nif').value = c?.nif||'';
+  document.getElementById('cliente-tel').value = c?.tel||'';
+  document.getElementById('cliente-dir').value = c?.direccion||'';
+  document.getElementById('cliente-email').value = c?.email||'';
+  openModal('modal-cliente');
+}
+async function guardarCliente(){
+  const id = document.getElementById('cliente-id').value;
+  const nombre = document.getElementById('cliente-nombre').value.trim();
+  if(!nombre){ toast('Falta el nombre del cliente'); return; }
+  const data = {
+    nombre, nif: document.getElementById('cliente-nif').value.trim(),
+    tel: document.getElementById('cliente-tel').value.trim(),
+    direccion: document.getElementById('cliente-dir').value.trim(),
+    email: document.getElementById('cliente-email').value.trim()
+  };
+  let idFinal = id;
+  if(id){ Object.assign(clienteById(id), data); }
+  else{ idFinal = uid(); state.clientes.push({ id: idFinal, ...data }); }
+  await saveState();
+  closeModal('modal-cliente');
+
+  if(clienteOrigenModal==='factura' && document.getElementById('modal-factura').classList.contains('active')){
+    fillClienteSelect(document.getElementById('factura-cliente'), idFinal);
+    renderLineaViviendaOptions();
+  }else{
+    renderAll();
+  }
+  clienteOrigenModal = null;
+  toast('Cliente guardado');
+}
+function abrirClienteDesdeFactura(){
+  clienteOrigenModal = 'factura';
+  openClienteModal();
+}
+async function eliminarCliente(id){
+  if(!confirm('¿Eliminar este cliente? Las viviendas y facturas asociadas se mantendrán con la referencia.')) return;
+  state.clientes = state.clientes.filter(c=>c.id!==id);
+  await saveState(); renderAll(); toast('Cliente eliminado');
+}
+
+/* ============================= RENDER: VIVIENDAS ============================= */
+function renderViviendas(){
+  const tbl = document.getElementById('tbl-viviendas');
+  tbl.innerHTML = state.viviendas.length ? state.viviendas.map(v=>{
+    const c = clienteById(v.clienteId);
+    return `<tr>
+      <td class="mono"><b>${v.codigo}</b></td>
+      <td>${c? c.nombre : '<span class="hint">Sin cliente</span>'}</td>
+      <td class="mono">${eur(v.tarifa)}</td>
+      <td><div class="row-actions">
+        <button class="icon-btn" onclick="openViviendaModal('${v.id}')">✎</button>
+        <button class="icon-btn" onclick="eliminarVivienda('${v.id}')">🗑</button>
+      </div></td>
+    </tr>`;
+  }).join('') : `<tr><td colspan="4"><div class="empty"><div class="display">Sin viviendas todavía</div>Añádelas para agilizar la creación de facturas.</div></td></tr>`;
+}
+function fillClienteSelect(select, selected){
+  select.innerHTML = state.clientes.map(c=>`<option value="${c.id}" ${c.id===selected?'selected':''}>${c.nombre}</option>`).join('') || `<option value="">Crea un cliente primero</option>`;
+}
+function openViviendaModal(id){
+  document.getElementById('vivienda-id').value = id||'';
+  const v = id ? state.viviendas.find(x=>x.id===id) : null;
+  document.getElementById('vivienda-modal-title').textContent = id ? 'Editar vivienda' : 'Nueva vivienda';
+  document.getElementById('vivienda-codigo').value = v?.codigo||'';
+  fillClienteSelect(document.getElementById('vivienda-cliente'), v?.clienteId);
+  document.getElementById('vivienda-tarifa').value = v?.tarifa||'';
+  openModal('modal-vivienda');
+}
+async function guardarVivienda(){
+  const id = document.getElementById('vivienda-id').value;
+  const codigo = document.getElementById('vivienda-codigo').value.trim();
+  if(!codigo){ toast('Falta el código de vivienda'); return; }
+  const data = {
+    codigo, clienteId: document.getElementById('vivienda-cliente').value,
+    tarifa: parseFloat(document.getElementById('vivienda-tarifa').value)||0
+  };
+  if(id){ Object.assign(state.viviendas.find(x=>x.id===id), data); }
+  else{ state.viviendas.push({ id: uid(), ...data }); }
+  await saveState(); closeModal('modal-vivienda'); renderAll(); toast('Vivienda guardada');
+}
+async function eliminarVivienda(id){
+  if(!confirm('¿Eliminar esta vivienda del catálogo?')) return;
+  state.viviendas = state.viviendas.filter(v=>v.id!==id);
+  await saveState(); renderAll(); toast('Vivienda eliminada');
+}
+
+/* ============================= RENDER: REGISTRO DE SERVICIOS ============================= */
+function fillViviendaSelectRegistro(){
+  const sel = document.getElementById('reg-vivienda');
+  if(!sel) return;
+  const seleccionActual = sel.value;
+  sel.innerHTML = `<option value="">Selecciona vivienda…</option>` + state.viviendas.map(v=>{
+    const c = clienteById(v.clienteId);
+    return `<option value="${v.id}" ${v.id===seleccionActual?'selected':''}>${v.codigo} — ${c? c.nombre : 'sin cliente'}</option>`;
+  }).join('');
+}
+function regViviendaChange(){
+  const v = state.viviendas.find(x=>x.id===document.getElementById('reg-vivienda').value);
+  if(v) document.getElementById('reg-importe').value = v.tarifa || 0;
+}
+async function guardarServicioPendiente(){
+  const viviendaId = document.getElementById('reg-vivienda').value;
+  const v = state.viviendas.find(x=>x.id===viviendaId);
+  if(!v){ toast('Elige una vivienda'); return; }
+  const importe = parseFloat(document.getElementById('reg-importe').value)||0;
+  if(importe<=0){ toast('Pon un importe mayor que 0'); return; }
+  state.pendientes.push({
+    id: uid(), codigo: v.codigo, clienteId: v.clienteId,
+    fecha: document.getElementById('reg-fecha').value || new Date().toISOString().slice(0,10),
+    concepto: document.getElementById('reg-concepto').value.trim() || 'limpieza/lavandería',
+    importe
+  });
+  await saveState();
+  document.getElementById('reg-importe').value = '';
+  renderRegistro();
+  toast('Servicio guardado');
+}
+async function eliminarServicioPendiente(id){
+  state.pendientes = state.pendientes.filter(p=>p.id!==id);
+  await saveState(); renderRegistro(); toast('Servicio eliminado');
+}
+async function generarFacturaDesdePendientes(clienteId){
+  const items = state.pendientes.filter(p=>p.clienteId===clienteId);
+  if(!items.length) return;
+  if(!confirm(`Se creará una factura con ${items.length} servicio(s). ¿Continuar?`)) return;
+  const numero = `${state.ajustes.prefijo}${String(state.ajustes.siguiente).padStart(4,'0')}`;
+  state.facturas.push({
+    id: uid(), numero, fecha: new Date().toISOString().slice(0,10), clienteId,
+    ivaPct: state.ajustes.iva, estado: 'pendiente',
+    lineas: items.map(p=>({ codigo:p.codigo, concepto:p.concepto, fechaServicio:p.fecha, importe:p.importe }))
+  });
+  state.ajustes.siguiente += 1;
+  state.pendientes = state.pendientes.filter(p=>p.clienteId!==clienteId);
+  await saveState();
+  renderAll();
+  toast(`Factura ${numero} creada`);
+}
+function renderRegistro(){
+  fillViviendaSelectRegistro();
+  if(!document.getElementById('reg-fecha').value) document.getElementById('reg-fecha').value = new Date().toISOString().slice(0,10);
+
+  const porCliente = {};
+  state.pendientes.forEach(p=>{ (porCliente[p.clienteId] ||= []).push(p); });
+
+  const cont = document.getElementById('pendientes-por-cliente');
+  const clienteIds = Object.keys(porCliente);
+  cont.innerHTML = clienteIds.length ? clienteIds.map(clienteId=>{
+    const c = clienteById(clienteId);
+    const items = porCliente[clienteId].sort((a,b)=>a.fecha.localeCompare(b.fecha));
+    const subtotal = items.reduce((s,p)=>s+Number(p.importe||0),0);
+    return `<div class="card" style="border-style:dashed;margin-bottom:14px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+        <div><b>${c? c.nombre : 'Cliente eliminado'}</b> <span class="hint">· ${items.length} servicio${items.length===1?'':'s'} sin facturar</span></div>
+        <button class="btn small" onclick="generarFacturaDesdePendientes('${clienteId}')">Generar factura · ${eur(subtotal)}</button>
+      </div>
+      ${items.map(p=>`
+        <div class="tag-row">
+          <div class="tag-hole"></div>
+          <div class="who"><div class="name mono">${p.codigo}</div><div class="meta">${p.concepto} · ${fechaEs(p.fecha)}</div></div>
+          <div class="amount">${eur(p.importe)}</div>
+          <button class="icon-btn" title="Quitar" onclick="eliminarServicioPendiente('${p.id}')">✕</button>
+        </div>`).join('')}
+    </div>`;
+  }).join('') : `<div class="empty"><div class="display">Sin servicios pendientes</div>Añádelos arriba según los vayas haciendo.</div>`;
+}
+
+/* ============================= RENDER: FACTURAS ============================= */
+function renderFacturas(){
+  const q = (document.getElementById('buscar-factura')?.value || '').toLowerCase();
+  let rows = state.facturas.filter(f=>{
+    const c = clienteById(f.clienteId);
+    return f.numero.toLowerCase().includes(q) || (c && c.nombre.toLowerCase().includes(q));
+  });
+  if(facturaFiltro!=='todas') rows = rows.filter(f=>f.estado===facturaFiltro);
+  rows = [...rows].sort((a,b)=> (b.fecha||'').localeCompare(a.fecha||''));
+
+  document.getElementById('tbl-facturas').innerHTML = rows.length ? rows.map(f=>{
+    const c = clienteById(f.clienteId);
+    const t = facturaTotales(f);
+    return `<tr>
+      <td class="mono"><b>${f.numero}</b></td>
+      <td>${c? c.nombre : '—'}</td>
+      <td>${fechaEs(f.fecha)}</td>
+      <td class="mono">${eur(t.total)}</td>
+      <td><button class="badge ${f.estado}" style="border:none;cursor:pointer" onclick="toggleEstado('${f.id}')">${f.estado}</button></td>
+      <td><div class="row-actions">
+        <button class="icon-btn" onclick="openFacturaModal('${f.id}')" title="Editar">✎</button>
+        <button class="icon-btn" onclick="descargarPDF('${f.id}')" title="Descargar PDF">⬇</button>
+        <button class="icon-btn" onclick="eliminarFactura('${f.id}')" title="Eliminar">🗑</button>
+      </div></td>
+    </tr>`;
+  }).join('') : `<tr><td colspan="6"><div class="empty"><div class="display">Sin facturas todavía</div>Crea la primera con «Nueva factura».</div></td></tr>`;
+}
+async function toggleEstado(id){
+  const f = state.facturas.find(x=>x.id===id);
+  f.estado = f.estado==='pendiente' ? 'pagada' : 'pendiente';
+  await saveState(); renderAll();
+}
+async function eliminarFactura(id){
+  if(!confirm('¿Eliminar esta factura?')) return;
+  state.facturas = state.facturas.filter(f=>f.id!==id);
+  await saveState(); renderAll(); toast('Factura eliminada');
+}
+
+/* ---- editor de factura ---- */
+let lineasEditor = [];
+
+function openFacturaModal(id){
+  document.getElementById('factura-id').value = id||'';
+  const f = id ? state.facturas.find(x=>x.id===id) : null;
+  document.getElementById('factura-modal-title').textContent = id ? 'Editar factura' : 'Nueva factura';
+
+  const clienteSel = document.getElementById('factura-cliente');
+  fillClienteSelect(clienteSel, f?.clienteId || state.clientes[0]?.id);
+
+  document.getElementById('factura-numero').value = f ? f.numero : `${state.ajustes.prefijo}${String(state.ajustes.siguiente).padStart(4,'0')}`;
+  document.getElementById('factura-fecha').value = f ? f.fecha : new Date().toISOString().slice(0,10);
+  document.getElementById('factura-iva').value = f ? f.ivaPct : state.ajustes.iva;
+  document.getElementById('factura-estado').value = f ? f.estado : 'pendiente';
+
+  lineasEditor = f ? f.lineas.map(l=>({...l})) : [{codigo:'',concepto:'limpieza/lavandería',fechaServicio:new Date().toISOString().slice(0,10),importe:0}];
+  renderLineasEditor();
+  openModal('modal-factura');
+}
+
+function renderLineaViviendaOptions(){ renderLineasEditor(); }
+
+function renderLineasEditor(){
+  const clienteId = document.getElementById('factura-cliente').value;
+  const viviendas = viviendasDeCliente(clienteId);
+  const cont = document.getElementById('lineas-container');
+  cont.innerHTML = lineasEditor.map((l,i)=>{
+    const opciones = viviendas.map(v=>`<option value="${v.codigo}" data-tarifa="${v.tarifa}" ${v.codigo===l.codigo?'selected':''}>${v.codigo}</option>`).join('');
+    return `<div class="linea-row">
+      <select onchange="lineaViviendaChange(${i}, this)"><option value="">Selecciona vivienda…</option>${opciones}<option value="__manual__" ${!viviendas.some(v=>v.codigo===l.codigo)&&l.codigo?'selected':''}>Otro / manual: ${l.codigo && !viviendas.some(v=>v.codigo===l.codigo)?l.codigo:'escribir'}</option></select>
+      <input placeholder="Concepto" value="${l.concepto||''}" oninput="lineaField(${i},'concepto',this.value)">
+      <input type="date" value="${l.fechaServicio||''}" oninput="lineaField(${i},'fechaServicio',this.value)">
+      <input type="number" step="0.01" value="${l.importe||0}" oninput="lineaField(${i},'importe',this.value)">
+      <button class="remove-linea" onclick="removeLinea(${i})" title="Quitar línea">✕</button>
+    </div>`;
+  }).join('');
+  recalcTotales();
+}
+async function lineaViviendaChange(i, sel){
+  if(sel.value==='__manual__'){
+    const manual = prompt('Código de vivienda:', lineasEditor[i].codigo||'');
+    if(manual){
+      lineasEditor[i].codigo = manual.trim();
+      const clienteId = document.getElementById('factura-cliente').value;
+      const yaExistia = state.viviendas.some(v=>v.codigo===lineasEditor[i].codigo);
+      buscarOCrearVivienda(lineasEditor[i].codigo, clienteId, lineasEditor[i].importe||0);
+      if(!yaExistia){ await saveState(); toast(`Vivienda ${lineasEditor[i].codigo} guardada en el catálogo`); }
+    }
+  }else{
+    lineasEditor[i].codigo = sel.value;
+    const opt = sel.selectedOptions[0];
+    const tarifa = opt?.dataset?.tarifa;
+    if(tarifa) lineasEditor[i].importe = parseFloat(tarifa);
+  }
+  renderLineasEditor();
+}
+function lineaField(i, field, value){
+  lineasEditor[i][field] = field==='importe' ? parseFloat(value)||0 : value;
+  if(field==='importe') recalcTotales();
+}
+function addLineaRow(){
+  lineasEditor.push({codigo:'',concepto:'limpieza/lavandería',fechaServicio:new Date().toISOString().slice(0,10),importe:0});
+  renderLineasEditor();
+}
+function removeLinea(i){ lineasEditor.splice(i,1); renderLineasEditor(); }
+
+function recalcTotales(){
+  const subtotal = lineasEditor.reduce((s,l)=>s+(Number(l.importe)||0),0);
+  const ivaPct = parseFloat(document.getElementById('factura-iva').value)||0;
+  const ivaImporte = subtotal*ivaPct/100;
+  document.getElementById('fac-subtotal').textContent = eur(subtotal);
+  document.getElementById('fac-ivaimporte').textContent = eur(ivaImporte);
+  document.getElementById('fac-total').textContent = eur(subtotal+ivaImporte);
+}
+
+async function guardarFactura(){
+  const clienteId = document.getElementById('factura-cliente').value;
+  if(!clienteId){ toast('Selecciona un cliente'); return; }
+  const lineasValidas = lineasEditor.filter(l=>l.codigo && Number(l.importe)!==0);
+  if(!lineasValidas.length){ toast('Añade al menos una línea con importe'); return; }
+
+  const id = document.getElementById('factura-id').value;
+  let nuevasViviendas = 0;
+  lineasValidas.forEach(l=>{
+    const yaExistia = state.viviendas.some(v=>v.codigo===l.codigo);
+    buscarOCrearVivienda(l.codigo, clienteId, l.importe);
+    if(!yaExistia) nuevasViviendas++;
+  });
+
+  const data = {
+    numero: document.getElementById('factura-numero').value,
+    fecha: document.getElementById('factura-fecha').value,
+    clienteId,
+    ivaPct: parseFloat(document.getElementById('factura-iva').value)||0,
+    estado: document.getElementById('factura-estado').value,
+    lineas: lineasValidas.map(l=>({codigo:l.codigo, concepto:l.concepto||'limpieza/lavandería', fechaServicio:l.fechaServicio, importe:Number(l.importe)}))
+  };
+
+  if(id){ Object.assign(state.facturas.find(f=>f.id===id), data); }
+  else{
+    state.facturas.push({ id: uid(), ...data });
+    state.ajustes.siguiente = state.ajustes.siguiente + 1;
+  }
+  await saveState();
+  closeModal('modal-factura'); renderAll();
+  toast(nuevasViviendas>0 ? `Factura guardada · ${nuevasViviendas} vivienda(s) nueva(s) añadidas al catálogo` : 'Factura guardada');
+}
+
+/* ============================= AJUSTES ============================= */
+function renderAjustes(){
+  const a = state.ajustes;
+  document.getElementById('aj-nombre').value = a.nombre;
+  document.getElementById('aj-nif').value = a.nif;
+  document.getElementById('aj-tel').value = a.tel;
+  document.getElementById('aj-dir').value = a.direccion;
+  document.getElementById('aj-email').value = a.email;
+  document.getElementById('aj-banco').value = a.banco;
+  document.getElementById('aj-iban').value = a.iban;
+  document.getElementById('aj-prefijo').value = a.prefijo;
+  document.getElementById('aj-siguiente').value = a.siguiente;
+  document.getElementById('aj-iva').value = a.iva;
+  document.getElementById('aj-dias-aviso').value = a.diasAvisoPago ?? 15;
+  document.getElementById('aj-dia-facturacion').value = a.diaFacturacion ?? 1;
+  document.getElementById('foot-name').textContent = a.nombre.split(' ').slice(0,2).join(' ');
+
+  document.getElementById('db-proveedor').value = state.db?.proveedor || 'local';
+  document.getElementById('db-url').value = state.db?.url || '';
+  document.getElementById('db-key').value = state.db?.key || '';
+  toggleDbFields();
+}
+async function guardarAjustes(){
+  state.ajustes = {
+    nombre: document.getElementById('aj-nombre').value.trim(),
+    nif: document.getElementById('aj-nif').value.trim(),
+    tel: document.getElementById('aj-tel').value.trim(),
+    direccion: document.getElementById('aj-dir').value.trim(),
+    email: document.getElementById('aj-email').value.trim(),
+    banco: document.getElementById('aj-banco').value.trim(),
+    iban: document.getElementById('aj-iban').value.trim(),
+    prefijo: document.getElementById('aj-prefijo').value.trim(),
+    siguiente: parseInt(document.getElementById('aj-siguiente').value)||1,
+    iva: parseFloat(document.getElementById('aj-iva').value)||0,
+    diasAvisoPago: parseInt(document.getElementById('aj-dias-aviso').value)||15,
+    diaFacturacion: parseInt(document.getElementById('aj-dia-facturacion').value)||1
+  };
+  state.db = {
+    proveedor: document.getElementById('db-proveedor').value,
+    url: document.getElementById('db-url').value.trim(),
+    key: document.getElementById('db-key').value.trim()
+  };
+  await saveState(); renderAjustes(); toast('Ajustes guardados');
+}
+
+/* ============================= IMPORTAR / EXPORTAR ============================= */
+let importPreview = []; // array de { numero, fecha, ivaPct, estado, cliente:{nombre,nif,direccion,email,tel}, lineas:[{codigo,concepto,fechaServicio,importe}] }
+let importarTabActiva = 'csv';
+
+function abrirImportar(){
+  importPreview = [];
+  document.getElementById('csv-file').value = '';
+  document.getElementById('pdf-file').value = '';
+  document.getElementById('pdf-status').textContent = '';
+  document.getElementById('preview-importar').innerHTML = '';
+  document.getElementById('btn-confirmar-importar').disabled = true;
+  cambiarTabImportar('csv');
+  openModal('modal-importar');
+}
+function cambiarTabImportar(tab){
+  importarTabActiva = tab;
+  document.getElementById('tab-csv').classList.toggle('active', tab==='csv');
+  document.getElementById('tab-pdf').classList.toggle('active', tab==='pdf');
+  document.getElementById('panel-csv').style.display = tab==='csv' ? 'block' : 'none';
+  document.getElementById('panel-pdf').style.display = tab==='pdf' ? 'block' : 'none';
+}
+
+function descargarPlantillaCSV(){
+  const cabecera = 'numero_factura,cliente_nombre,cliente_nif,cliente_direccion,cliente_email,cliente_tel,fecha_factura,iva_pct,estado,vivienda_codigo,concepto,fecha_servicio,importe';
+  const ejemplo = [
+    'FAC-2026-0036,HHD Rentals S.L.,B08654568,"Avd. del Marquesat, 24, Denia",monclean.denia@gmail.com,,2026-05-05,21,pendiente,ES9700.477.1,limpieza/lavandería,2026-05-01,99.17',
+    'FAC-2026-0036,HHD Rentals S.L.,B08654568,"Avd. del Marquesat, 24, Denia",monclean.denia@gmail.com,,2026-05-05,21,pendiente,ES9700.479.3,limpieza/lavandería,2026-05-01,107.44'
+  ];
+  const csv = [cabecera, ...ejemplo].join('\n');
+  const blob = new Blob([csv], { type:'text/csv;charset=utf-8;' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = 'plantilla-monclean.csv'; a.click();
+}
+
+function exportarCSV(){
+  const filas = [['numero_factura','cliente_nombre','cliente_nif','cliente_direccion','cliente_email','cliente_tel','fecha_factura','iva_pct','estado','vivienda_codigo','concepto','fecha_servicio','importe']];
+  state.facturas.forEach(f=>{
+    const c = clienteById(f.clienteId) || {};
+    f.lineas.forEach(l=>{
+      filas.push([f.numero, c.nombre||'', c.nif||'', c.direccion||'', c.email||'', c.tel||'', f.fecha, f.ivaPct, f.estado, l.codigo, l.concepto, l.fechaServicio, l.importe]);
+    });
+  });
+  const csv = filas.map(row => row.map(cell=>{
+    const s = String(cell ?? '');
+    return /[",\n]/.test(s) ? '"'+s.replace(/"/g,'""')+'"' : s;
+  }).join(',')).join('\n');
+  const blob = new Blob([csv], { type:'text/csv;charset=utf-8;' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = `monclean-facturas-${new Date().toISOString().slice(0,10)}.csv`; a.click();
+}
+
+/* ---- import CSV ---- */
+function onArchivoCSV(input){
+  const file = input.files[0];
+  if(!file) return;
+  Papa.parse(file, {
+    header:true, skipEmptyLines:true,
+    complete: (res)=>{
+      try{
+        importPreview = agruparFilasCSV(res.data);
+        renderPreviewImportar();
+      }catch(e){
+        document.getElementById('preview-importar').innerHTML = `<div class="empty">No se pudo leer el CSV. Revisa que tenga las columnas de la plantilla.</div>`;
+        document.getElementById('btn-confirmar-importar').disabled = true;
+      }
+    }
+  });
+}
+function agruparFilasCSV(filas){
+  const porNumero = {};
+  filas.forEach(row=>{
+    const numero = (row.numero_factura||'').trim();
+    if(!numero) return;
+    if(!porNumero[numero]){
+      porNumero[numero] = {
+        numero,
+        fecha: (row.fecha_factura||'').trim() || new Date().toISOString().slice(0,10),
+        ivaPct: parseFloat(row.iva_pct) || state.ajustes.iva,
+        estado: (row.estado||'pendiente').trim().toLowerCase()==='pagada' ? 'pagada' : 'pendiente',
+        cliente: {
+          nombre: (row.cliente_nombre||'').trim(),
+          nif: (row.cliente_nif||'').trim(),
+          direccion: (row.cliente_direccion||'').trim(),
+          email: (row.cliente_email||'').trim(),
+          tel: (row.cliente_tel||'').trim()
+        },
+        lineas: []
+      };
+    }
+    const importe = parseFloat(String(row.importe||'0').replace(',','.')) || 0;
+    if(row.vivienda_codigo && importe!==0){
+      porNumero[numero].lineas.push({
+        codigo: row.vivienda_codigo.trim(),
+        concepto: (row.concepto||'limpieza/lavandería').trim(),
+        fechaServicio: (row.fecha_servicio||'').trim() || porNumero[numero].fecha,
+        importe
+      });
+    }
+  });
+  return Object.values(porNumero).filter(f=>f.lineas.length);
+}
+
+/* ---- import PDF ---- */
+if(window.pdfjsLib){
+  pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+}
+
+async function onArchivoPDF(input){
+  const files = Array.from(input.files||[]);
+  if(!files.length) return;
+  const statusEl = document.getElementById('pdf-status');
+  statusEl.textContent = `Leyendo ${files.length} PDF…`;
+  const facturasOk = [];
+  let fallidos = 0;
+  for(const file of files){
+    try{
+      const lineas = await extraerLineasPDF(file);
+      const factura = parsearFacturaDesdeLineas(lineas);
+      if(factura.lineas.length) facturasOk.push(factura);
+      else fallidos++;
+    }catch(e){ fallidos++; }
+  }
+  importPreview = facturasOk;
+  if(!facturasOk.length){
+    statusEl.textContent = 'No se reconoció ninguna línea de servicio en ningún PDF. Prueba con el CSV.';
+  }else{
+    statusEl.textContent = `${facturasOk.length} factura(s) leídas correctamente` + (fallidos ? `, ${fallidos} no se pudieron leer.` : '.');
+  }
+  renderPreviewImportar();
+}
+
+async function extraerLineasPDF(file){
+  const buf = await file.arrayBuffer();
+  const pdf = await pdfjsLib.getDocument({ data: buf }).promise;
+  const lineas = [];
+  for(let p=1; p<=pdf.numPages; p++){
+    const page = await pdf.getPage(p);
+    const content = await page.getTextContent();
+    const filas = {};
+    content.items.forEach(item=>{
+      const y = Math.round(item.transform[5]);
+      (filas[y] ||= []).push({ x:item.transform[4], texto:item.str });
+    });
+    Object.keys(filas).map(Number).sort((a,b)=>b-a).forEach(y=>{
+      const textoFila = filas[y].sort((a,b)=>a.x-b.x).map(t=>t.texto).join(' ').replace(/\s+/g,' ').trim();
+      if(textoFila) lineas.push(textoFila);
+    });
+  }
+  return lineas;
+}
+
+function parseImporteEs(str){
+  return parseFloat(String(str||'').replace(/\./g,'').replace(',','.')) || 0;
+}
+
+// Quita "limpieza/lavandería" (y variantes) del final de un texto, aunque aparezca repetida
+// varias veces (esto pasaba al reimportar un PDF que ya la llevaba pegada al código).
+function limpiarCodigoVivienda(texto){
+  let t = (texto||'').trim();
+  const reConcepto = /\s*\blimpieza\s*\/?\s*(y\s*)?lavander[ií]a\b\s*$/i;
+  let huboConcepto = false;
+  while(reConcepto.test(t)){
+    huboConcepto = true;
+    t = t.replace(reConcepto,'').trim();
+  }
+  return { codigo: t || 'Servicio sin código', concepto: 'limpieza/lavandería' };
+}
+
+function parsearFacturaDesdeLineas(lineas){
+  const texto = lineas.join('\n');
+  const numeroMatch = texto.match(/FAC-\d{4}-\d+/i);
+  const fechaMatch = texto.match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+
+  // % de IVA: si el PDF lo indica explícito (formato nuevo) lo usamos; si no (formato antiguo,
+  // que solo pone el importe de IVA en €), lo calculamos a partir de Subtotal e IVA en euros.
+  const ivaPctMatch = texto.match(/IVA\s*\(?(\d{1,2}(?:[.,]\d+)?)\s*%\)?/i);
+  let ivaPct = ivaPctMatch ? parseFloat(ivaPctMatch[1].replace(',','.')) : null;
+  if(ivaPct===null){
+    const subtotalDocMatch = texto.match(/Subtotal\s+([\d.]*\d,\d{2})/i);
+    const ivaDocMatch = texto.match(/\bIVA\s+([\d.]*\d,\d{2})/i);
+    if(subtotalDocMatch && ivaDocMatch){
+      const st = parseImporteEs(subtotalDocMatch[1]);
+      const iv = parseImporteEs(ivaDocMatch[1]);
+      if(st>0) ivaPct = Math.round((iv/st)*100);
+    }
+  }
+  if(ivaPct===null) ivaPct = state.ajustes.iva;
+
+  const idxFacturarA = lineas.findIndex(l=>/FACTURAR A/i.test(l));
+  const idxDatosPago = lineas.findIndex(l=>/DATOS DE PAGO/i.test(l));
+  let clienteNombre = '', clienteNif = '', clienteDireccion = '';
+  if(idxFacturarA>=0){
+    const bloque = lineas.slice(idxFacturarA+1, idxDatosPago>idxFacturarA ? idxDatosPago : idxFacturarA+4);
+    bloque.forEach(l=>{
+      // si la fila de "Facturar a" y la de "Datos de pago" comparten línea, quita todo lo que sea de la segunda caja
+      const lLimpia = l.replace(/\s*(Banco|IBAN|Concepto)\s*:.*/i, '').replace(/DATOS DE PAGO/i,'').trim();
+      if(!lLimpia) return;
+      const nifL = lLimpia.match(/NIF\/?CIF:?\s*([A-Z0-9][A-Z0-9-]*)/i);
+      if(nifL){ clienteNif = nifL[1]; return; }
+      if(!clienteNombre) clienteNombre = lLimpia;
+      else if(!clienteDireccion) clienteDireccion = lLimpia;
+    });
+  }
+
+  // vivienda/código: admite con o sin prefijo de letras (ES9700.477.1 o 9700.483.1)
+  const reVivienda = /\b([A-Z]{0,3}\d{3,6}(?:\.\d+){1,4})\b/i;
+  const reFecha = /\b(\d{1,2})\/(\d{1,2})\/(\d{4})\b/;
+  const reImporte = /(-?[\d.]*\d,\d{2})\s*€/;
+
+  const lineasServicio = [];
+  lineas.forEach(l=>{
+    if(/^(Subtotal|IVA|TOTAL)\b/i.test(l.trim())) return; // fila de totales, no es una línea de servicio
+    const impMatch = l.match(reImporte);
+    if(!impMatch) return;
+    const fMatch = l.match(reFecha);
+    const vMatch = l.match(reVivienda);
+
+    let restante = l.replace(impMatch[0],'');
+    if(fMatch) restante = restante.replace(fMatch[0],'');
+    restante = restante.replace(/\bvivienda\b/i,'').replace(/\s+/g,' ').trim();
+
+    let codigo, concepto;
+    if(vMatch){
+      codigo = vMatch[1];
+      concepto = restante.replace(vMatch[1],'').replace(/\s+/g,' ').trim();
+      if(!concepto) concepto = 'limpieza/lavandería';
+    }else{
+      // formato antiguo sin código: la propia descripción identifica la vivienda/servicio,
+      // pero hay que separar el nombre del concepto (si no, se quedan pegados: "Retiro Park 35B limpieza/lavandería")
+      const limpio = limpiarCodigoVivienda(restante);
+      codigo = limpio.codigo;
+      concepto = limpio.concepto;
+    }
+
+    lineasServicio.push({
+      codigo,
+      concepto,
+      fechaServicio: fMatch ? isoDesdeFechaEs(fMatch[1],fMatch[2],fMatch[3]) : new Date().toISOString().slice(0,10),
+      importe: parseImporteEs(impMatch[1])
+    });
+  });
+
+  return {
+    numero: numeroMatch ? numeroMatch[0] : `IMPORT-${Date.now()}`,
+    fecha: fechaMatch ? isoDesdeFechaEs(fechaMatch[1],fechaMatch[2],fechaMatch[3]) : new Date().toISOString().slice(0,10),
+    ivaPct,
+    estado: 'pendiente',
+    cliente: { nombre: clienteNombre || 'Cliente importado', nif: clienteNif, direccion: clienteDireccion, email:'', tel:'' },
+    lineas: lineasServicio
+  };
+}
+function isoDesdeFechaEs(d,m,y){
+  return `${y}-${String(m).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
+}
+
+function renderPreviewImportar(){
+  const cont = document.getElementById('preview-importar');
+  if(!importPreview.length){
+    cont.innerHTML = '';
+    document.getElementById('btn-confirmar-importar').disabled = true;
+    return;
+  }
+  cont.innerHTML = `<h3 style="font-size:15px;">Vista previa</h3>` + importPreview.map(f=>{
+    const subtotal = f.lineas.reduce((s,l)=>s+l.importe,0);
+    return `<div class="card" style="border-style:dashed;margin-bottom:12px;">
+      <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;">
+        <div><b class="mono">${f.numero}</b> · ${f.cliente.nombre}${f.cliente.nif?' ('+f.cliente.nif+')':''}</div>
+        <div class="hint">${fechaEs(f.fecha)} · IVA ${f.ivaPct}% · ${f.lineas.length} línea(s) · ${eur(subtotal)}</div>
+      </div>
+    </div>`;
+  }).join('');
+  document.getElementById('btn-confirmar-importar').disabled = false;
+}
+
+function buscarOCrearCliente(datosCliente){
+  let cliente = null;
+  if(datosCliente.nif) cliente = state.clientes.find(c=> c.nif && normalizeNif(c.nif)===normalizeNif(datosCliente.nif));
+  if(!cliente && datosCliente.nombre) cliente = state.clientes.find(c=> c.nombre.toLowerCase()===datosCliente.nombre.toLowerCase());
+  if(!cliente){
+    cliente = { id: uid(), nombre: datosCliente.nombre||'Cliente importado', nif: datosCliente.nif||'', direccion: datosCliente.direccion||'', email: datosCliente.email||'', tel: datosCliente.tel||'' };
+    state.clientes.push(cliente);
+  }
+  return cliente;
+}
+function buscarOCrearVivienda(codigo, clienteId, tarifa){
+  let v = state.viviendas.find(x=>x.codigo===codigo);
+  if(!v){
+    v = { id: uid(), codigo, clienteId, tarifa: tarifa||0 };
+    state.viviendas.push(v);
+  }
+  return v;
+}
+
+async function confirmarImportacion(){
+  if(!importPreview.length) return;
+  let nuevasFacturas = 0, nuevosClientes = 0, nuevasViviendas = 0;
+
+  importPreview.forEach(f=>{
+    const clientesAntes = state.clientes.length;
+    const cliente = buscarOCrearCliente(f.cliente);
+    if(state.clientes.length>clientesAntes) nuevosClientes++;
+
+    const yaExiste = state.facturas.some(x=>x.numero===f.numero);
+    if(yaExiste) return; // evita duplicados si se importa el mismo archivo dos veces
+
+    const lineasFinal = f.lineas.map(l=>{
+      const viviendasAntes = state.viviendas.length;
+      buscarOCrearVivienda(l.codigo, cliente.id, l.importe);
+      if(state.viviendas.length>viviendasAntes) nuevasViviendas++;
+      return { codigo:l.codigo, concepto:l.concepto, fechaServicio:l.fechaServicio, importe:l.importe };
+    });
+
+    state.facturas.push({ id: uid(), numero:f.numero, fecha:f.fecha, clienteId:cliente.id, ivaPct:f.ivaPct, estado:f.estado, lineas:lineasFinal });
+    nuevasFacturas++;
+
+    const numMatch = f.numero.match(/(\d+)$/);
+    if(numMatch){
+      const n = parseInt(numMatch[1],10);
+      if(n >= state.ajustes.siguiente) state.ajustes.siguiente = n+1;
+    }
+  });
+
+  await saveState();
+  closeModal('modal-importar');
+  renderAll();
+  toast(`Importado: ${nuevasFacturas} factura(s), ${nuevosClientes} cliente(s) nuevo(s), ${nuevasViviendas} vivienda(s) nueva(s)`);
+}
+
+
+/* ============================= PDF ============================= */
+const PDF_ROWS_FIRST_PAGE = 13;   // la 1ª página tiene menos hueco (lleva los bloques de datos), pero ya no se ve vacía
+const PDF_ROWS_OTHER_PAGES = 17;  // páginas siguientes: más hueco libre, caben más líneas
+
+function descargarPDF(id){
+  const f = state.facturas.find(x=>x.id===id);
+  if(!f) return;
+  const c = clienteById(f.clienteId) || { nombre:'—', nif:'', direccion:'', email:'' };
+  const a = state.ajustes;
+  const t = facturaTotales(f);
+
+  const { jsPDF } = window.jspdf;
+  const doc = new jsPDF({ unit:'pt', format:'a4' });
+  const pageW = doc.internal.pageSize.getWidth();
+  const pageH = doc.internal.pageSize.getHeight();
+  const margin = 42;
+
+  // paleta (misma que la app)
+  const teal      = [14,107,100];
+  const tealDeep  = [10,74,69];
+  const tealPale  = [226,239,236];
+  const sage      = [157,184,169];
+  const ink       = [22,36,31];
+  const inkGrey   = [110,122,115];
+  const inkFaint  = [150,160,153];
+  const paper     = [247,244,236];
+  const paper2    = [239,233,219];
+  const line      = [221,214,198];
+  const gold      = [185,138,44];
+
+  const CONTENT_TOP = 158; // punto donde empieza el bloque de partes / tabla en páginas siguientes
+
+  function drawHeader(pageIndex, totalPagesGuess){
+    // barra superior con degradado simulado (varias franjas)
+    const steps = 24, barY = 34, barH = 6;
+    for(let i=0;i<steps;i++){
+      const p = i/(steps-1);
+      const r = Math.round(sage[0] + (teal[0]-sage[0])*p);
+      const g = Math.round(sage[1] + (teal[1]-sage[1])*p);
+      const b = Math.round(sage[2] + (teal[2]-sage[2])*p);
+      doc.setFillColor(r,g,b);
+      const segW = (pageW-margin*2)/steps;
+      doc.rect(margin + segW*i, barY, segW+0.6, barH, 'F');
+    }
+
+    // identidad del emisor
+    doc.setFont('helvetica','bold'); doc.setFontSize(13.5); doc.setTextColor(...ink);
+    doc.text(a.nombre, margin, 66);
+    doc.setFont('helvetica','normal'); doc.setFontSize(8.3); doc.setTextColor(...inkGrey);
+    doc.text(`NIF/CIF: ${a.nif}`, margin, 79);
+    doc.text(a.direccion, margin, 90);
+    doc.text(`Tel: ${a.tel}`, margin, 101);
+    doc.text(a.email, margin, 112);
+
+    // título FACTURA + acento
+    doc.setFont('helvetica','bold'); doc.setFontSize(24); doc.setTextColor(...teal);
+    doc.text('Factura', pageW-margin, 63, { align:'right' });
+    doc.setDrawColor(...sage); doc.setLineWidth(1.2);
+    doc.line(pageW-margin-118, 71, pageW-margin, 71);
+
+    // mini-tarjetas Nº / Fecha, alineadas a la derecha
+    const cardW = 118, cardGap = 8, cardH = 30;
+    const card2X = pageW-margin-cardW, card1X = card2X-cardGap-cardW;
+
+    doc.setFillColor(...paper2); doc.setDrawColor(...line); doc.setLineWidth(0.6);
+    doc.roundedRect(card1X, 80, cardW, cardH, 5, 5, 'FD');
+    doc.roundedRect(card2X, 80, cardW, cardH, 5, 5, 'FD');
+
+    doc.setFont('helvetica','normal'); doc.setFontSize(6.6); doc.setTextColor(...inkGrey);
+    doc.text('NÚMERO', card1X+10, 91);
+    doc.text('FECHA', card2X+10, 91);
+    doc.setFont('helvetica','bold'); doc.setFontSize(10); doc.setTextColor(...tealDeep);
+    doc.text(f.numero, card1X+10, 103);
+    doc.text(fechaEs(f.fecha), card2X+10, 103);
+
+    if(f.estado==='pagada'){
+      doc.setFont('helvetica','bold'); doc.setFontSize(8); doc.setTextColor(...tealDeep);
+      const label = 'PAGADA';
+      const tw = doc.getTextWidth(label);
+      doc.setFillColor(...tealPale); doc.setDrawColor(...teal); doc.setLineWidth(0.7);
+      doc.roundedRect(card2X+cardW-tw-20, 84, tw+14, 13, 6, 6, 'FD');
+      doc.text(label, card2X+cardW-tw-13, 93);
+    }
+
+    // línea fina de cierre de cabecera
+    doc.setDrawColor(...line); doc.setLineWidth(0.6);
+    doc.line(margin, 118, pageW-margin, 118);
+  }
+
+  function drawPartyBoxes(startY){
+    const boxH = 70, gap = 14, tabH = 19;
+    const boxW = (pageW - margin*2 - gap)/2;
+    const box2X = margin+boxW+gap;
+
+    [ {x:margin, label:'FACTURAR A'}, {x:box2X, label:'DATOS DE PAGO'} ].forEach(cfg=>{
+      doc.setFillColor(...tealPale);
+      doc.roundedRect(cfg.x, startY, boxW, tabH, 5, 5, 'F');
+      doc.rect(cfg.x, startY+tabH-6, boxW, 6, 'F'); // cuadra las esquinas inferiores del tab
+      doc.setDrawColor(...line); doc.setLineWidth(0.7);
+      doc.roundedRect(cfg.x, startY, boxW, boxH, 5, 5, 'D');
+      doc.setFont('helvetica','bold'); doc.setFontSize(7.4); doc.setTextColor(...tealDeep);
+      doc.text(cfg.label, cfg.x+12, startY+12.5);
+    });
+
+    doc.setFont('helvetica','bold'); doc.setFontSize(9.8); doc.setTextColor(...ink);
+    doc.text(c.nombre, margin+12, startY+tabH+13, { maxWidth: boxW-24 });
+    doc.setFont('helvetica','normal'); doc.setFontSize(8.2); doc.setTextColor(...inkGrey);
+    doc.text(`NIF/CIF: ${c.nif||'—'}`, margin+12, startY+tabH+25);
+    doc.text(c.direccion||'—', margin+12, startY+tabH+36, { maxWidth: boxW-24 });
+
+    doc.setFont('helvetica','normal'); doc.setFontSize(8.2); doc.setTextColor(...inkGrey);
+    doc.text('Banco', box2X+12, startY+tabH+13);
+    doc.setFont('helvetica','bold'); doc.setTextColor(...ink);
+    doc.text(a.banco||'—', box2X+58, startY+tabH+13);
+    doc.setFont('helvetica','normal'); doc.setTextColor(...inkGrey);
+    doc.text('IBAN', box2X+12, startY+tabH+25);
+    doc.setFont('helvetica','bold'); doc.setTextColor(...ink); doc.setFontSize(7.6);
+    doc.text(a.iban||'—', box2X+58, startY+tabH+25);
+    doc.setFont('helvetica','normal'); doc.setFontSize(8.2); doc.setTextColor(...inkGrey);
+    doc.text('Concepto', box2X+12, startY+tabH+36);
+    doc.setFont('helvetica','bold'); doc.setTextColor(...ink);
+    doc.text(f.numero, box2X+58, startY+tabH+36);
+
+    return startY+boxH+24;
+  }
+
+  function drawFooter(pageNum, totalPages){
+    doc.setDrawColor(...line); doc.setLineWidth(0.6);
+    doc.line(margin, pageH-38, pageW-margin, pageH-38);
+    doc.setFont('helvetica','normal'); doc.setFontSize(7.4); doc.setTextColor(...inkFaint);
+    doc.text('MonClean · Limpieza & Lavandería', margin, pageH-24);
+    doc.text(`${f.numero}  ·  Página ${pageNum} de ${totalPages}`, pageW-margin, pageH-24, { align:'right' });
+  }
+
+  function drawTotalsPanel(y, subtotalPagina, arrastre, esPrimera, esUltima){
+    const panelW = 232, panelX = pageW-margin-panelW;
+    const rows = (esPrimera?1:2);
+    const continuaNota = !esUltima;
+    const panelH = 14 + rows*17 + 12 + (continuaNota ? 16 : 0);
+
+    doc.setFillColor(...paper2); doc.setDrawColor(...line); doc.setLineWidth(0.6);
+    doc.roundedRect(panelX, y, panelW, panelH, 6, 6, 'FD');
+
+    let ry = y+20;
+    doc.setFont('helvetica','normal'); doc.setFontSize(8.6); doc.setTextColor(...inkGrey);
+    doc.text('Subtotal de esta página', panelX+14, ry);
+    doc.text(eur(subtotalPagina), pageW-margin-14, ry, { align:'right' });
+
+    if(!esPrimera){
+      ry += 17;
+      doc.text('Suma páginas anteriores', panelX+14, ry);
+      doc.text(eur(arrastre), pageW-margin-14, ry, { align:'right' });
+    }
+
+    ry += 17;
+    doc.setDrawColor(...sage); doc.setLineWidth(0.7);
+    doc.line(panelX+14, ry-11, pageW-margin-14, ry-11);
+    doc.setFont('helvetica','bold'); doc.setFontSize(9.6); doc.setTextColor(...tealDeep);
+    doc.text(esUltima ? 'Subtotal acumulado' : 'Total acumulado', panelX+14, ry);
+    doc.text(eur(arrastre+subtotalPagina), pageW-margin-14, ry, { align:'right' });
+
+    if(continuaNota){
+      ry += 15;
+      doc.setFont('helvetica','italic'); doc.setFontSize(7.4); doc.setTextColor(...inkGrey);
+      doc.text('↳ continúa en la página siguiente', panelX+14, ry);
+    }
+
+    return y+panelH;
+  }
+
+  function drawFinalTotal(y, ivaImporte, total){
+    const panelW = 232, panelX = pageW-margin-panelW;
+
+    doc.setFont('helvetica','normal'); doc.setFontSize(9); doc.setTextColor(...inkGrey);
+    doc.text(`IVA (${f.ivaPct}%)`, panelX+14, y+16);
+    doc.text(eur(ivaImporte), pageW-margin-14, y+16, { align:'right' });
+
+    const barY = y+30, barH = 34;
+    doc.setFillColor(...teal);
+    doc.roundedRect(panelX, barY, panelW, barH, 7, 7, 'F');
+    doc.setFont('helvetica','bold'); doc.setFontSize(9.5); doc.setTextColor(255,255,255);
+    doc.text('TOTAL', panelX+16, barY+22);
+    doc.setFontSize(15);
+    doc.text(eur(total), pageW-margin-16, barY+22, { align:'right' });
+
+    return barY+barH;
+  }
+
+  // divide las líneas en bloques pequeños -> una página por bloque
+  const bloques = [];
+  { let i = 0, primera = true;
+    while(i < f.lineas.length){
+      const capacidad = primera ? PDF_ROWS_FIRST_PAGE : PDF_ROWS_OTHER_PAGES;
+      bloques.push(f.lineas.slice(i, i+capacidad));
+      i += capacidad;
+      primera = false;
+    }
+  }
+  if(!bloques.length) bloques.push([]);
+
+  let arrastre = 0;
+
+  bloques.forEach((bloque, idx)=>{
+    const esPrimera = idx===0;
+    const esUltima = idx===bloques.length-1;
+
+    if(!esPrimera) doc.addPage();
+    drawHeader(idx);
+    const startY = esPrimera ? drawPartyBoxes(128) : CONTENT_TOP;
+
+    const body = bloque.map(l=>[l.codigo, l.concepto, fechaEs(l.fechaServicio), eur(l.importe)]);
+
+    doc.autoTable({
+      startY,
+      head: [['Vivienda','Concepto','Fecha servicio','Importe']],
+      body,
+      margin: { left: margin, right: margin, top: CONTENT_TOP },
+      styles: { font:'helvetica', fontSize:8.6, cellPadding:{top:7,bottom:7,left:10,right:10}, textColor:ink, lineColor:line, lineWidth:0.5 },
+      headStyles: { fillColor:tealPale, textColor:tealDeep, fontStyle:'bold', fontSize:7.4, halign:'left', cellPadding:{top:7,bottom:7,left:10,right:10} },
+      alternateRowStyles: { fillColor: [252,250,246] },
+      columnStyles: {
+        0:{cellWidth:'auto', fontStyle:'bold', textColor:tealDeep, font:'courier'},
+        1:{cellWidth:'auto', textColor:inkGrey},
+        2:{cellWidth:90, halign:'center'},
+        3:{cellWidth:74, halign:'right', fontStyle:'bold', textColor:ink}
+      },
+      theme:'grid',
+      showHead:'firstPage'
+    });
+
+    const subtotalPagina = bloque.reduce((s,l)=>s+Number(l.importe||0),0);
+    let y = doc.lastAutoTable.finalY + 18;
+
+    y = drawTotalsPanel(y, subtotalPagina, arrastre, esPrimera, esUltima);
+
+    if(esUltima){
+      drawFinalTotal(y+10, t.ivaImporte, t.total);
+    }
+
+    arrastre += subtotalPagina;
+  });
+
+  const totalPages = doc.internal.getNumberOfPages();
+  for(let p=1;p<=totalPages;p++){
+    doc.setPage(p);
+    drawFooter(p, totalPages);
+  }
+
+  doc.save(`${f.numero}.pdf`);
+}
+
+/* ============================= INIT ============================= */
+function renderAll(){
+  fillClienteSelect(document.getElementById('vivienda-cliente'));
+  renderDashboard();
+  renderClientes();
+  renderViviendas();
+  renderFacturas();
+  renderRegistro();
+  renderEstadisticas();
+  renderBalance();
+  renderAjustes();
+}
+
+(async function init(){
+  const hoy = new Date();
+  document.getElementById('topbar-date').textContent = hoy.toLocaleDateString('es-ES',{weekday:'long', day:'numeric', month:'long', year:'numeric'});
+  await loadState();
+  const añadidos = ensureClientesConocidos();
+  const viviendasAñadidas = ensureViviendasConocidas();
+  const corregidos = limpiarViviendasDuplicadas();
+  if(añadidos>0 || viviendasAñadidas>0 || corregidos>0) await saveState();
+  if(corregidos>0) toast(`Se corrigieron ${corregidos} código(s) de vivienda duplicados`);
+  else if(viviendasAñadidas>0) toast(`${viviendasAñadidas} vivienda(s) cargadas en el catálogo`);
+  renderAll();
+})();
+</script>
+</body>
+</html>
